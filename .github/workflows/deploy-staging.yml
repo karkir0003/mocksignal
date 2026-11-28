@@ -4,25 +4,13 @@ on:
   pull_request:
     branches: [main]
     types: [labeled, unlabeled, synchronize, reopened, closed]
-  # Manual dispatch supports both ad-hoc preview deploys (without needing a PR label)
-  # and on-demand TTL cleanup testing (ttl_hours=0) instead of waiting 24h for cron.
+  # Manual dispatch supports ad-hoc staging preview deploys without needing a PR label.
   workflow_dispatch:
     inputs:
-      action:
-        description: "Action to run"
-        type: choice
-        options:
-          - deploy
-          - expire
-        default: deploy
       preview_name:
-        description: "Cloudflare preview name (for deploy, e.g. pr-15 or manual-staging)"
+        description: "Cloudflare preview name (e.g. pr-15 or manual-staging)"
         required: false
         default: "manual-staging"
-      ttl_hours:
-        description: "Expire previews older than N hours (for expire; 0 expires all active previews)"
-        required: false
-        default: "24"
   schedule:
     # Enforce 24-hour max lifetime for active staging preview URLs
     - cron: "0 * * * *"
@@ -36,7 +24,7 @@ jobs:
   deploy:
     name: Reset Staging DB & Deploy Preview
     if: >
-      (github.event_name == 'workflow_dispatch' && (inputs.action || 'deploy') == 'deploy') ||
+      github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        contains(github.event.pull_request.labels.*.name, 'deploy-staging') &&
@@ -349,9 +337,7 @@ jobs:
 
   expire:
     name: Expire Staging Previews Older Than 24h
-    if: >
-      github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && inputs.action == 'expire')
+    if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
     environment: staging
     permissions:
@@ -363,16 +349,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Find expired previews (>TTL)
+      - name: Find expired previews (>24h)
         id: expired
-        env:
-          TTL_HOURS_INPUT: ${{ github.event_name == 'schedule' && '24' || inputs.ttl_hours }}
         uses: actions/github-script@v7
         with:
           script: |
-            const parsedTtl = Number(process.env.TTL_HOURS_INPUT ?? '24');
-            const ttlHours = Number.isFinite(parsedTtl) && parsedTtl >= 0 ? parsedTtl : 24;
-            const cutoffMs = Date.now() - ttlHours * 60 * 60 * 1000;
+            const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
             const { data: deployments } = await github.rest.repos.listDeployments({
               owner: context.repo.owner,
               repo: context.repo.repo,
