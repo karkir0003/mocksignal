@@ -3,6 +3,9 @@
   "name": "mocksignal",
   "main": "server/index.ts",
   "compatibility_date": "2026-11-14",
+  "observability": {
+    "enabled": true
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
