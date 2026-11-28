@@ -71,6 +71,15 @@ yarn build
 
 ---
 
+## 🚀 PR Staging Previews
+
+Contributors with repository write access can spin up an isolated live preview (`pr-<num>-mocksignal.karkir0003.workers.dev`) by applying the **`deploy-staging`** label to a PR:
+* Resets the shared `mocksignal-staging` database (`supabase/migrations/` + `supabase/dev-users.sql`) with simulated email delivery. `mocksignal-staging` is an isolated staging cluster from production!
+* Includes the **Local Dev Quick-Login** test accounts on `/login` and tears down automatically on PR close/unlabel or after 24 hours.
+* Access is gated via Cloudflare Zero Trust; ask a contributor to add your email to the developer allowlist.
+
+---
+
 ## 🛠️ Database & CLI Operations
 
 | Command | Purpose |
