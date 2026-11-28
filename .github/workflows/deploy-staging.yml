@@ -238,8 +238,6 @@ jobs:
               `- **Preview URL:** ${previewUrl}`,
               `- **Commit:** \`${commitSha}\``,
               `- **Expires after:** \`${expiresAt}\` (24h TTL)`,
-              '- **Database:** `mocksignal-staging` (reset from `supabase/migrations/` + `supabase/dev-users.sql`; isolated from production)',
-              '- **Email dispatch:** Simulated (`RESEND_API_KEY` is intentionally unset on previews)',
               '',
               '**Test Credentials (`password123`):**',
               '| Role | Email |',
@@ -248,7 +246,7 @@ jobs:
               '| Interviewer | `interviewer@mocksignal.local` |',
               '| Candidate | `candidate@mocksignal.local` |',
               '',
-              '> Protected by Cloudflare Access (`mocksignal-dev.cloudflareaccess.com`). Note that all PR previews share `mocksignal-staging`, so the most recent staging deploy owns the DB state.'
+              '> Protected by Cloudflare Access (`mocksignal-dev.cloudflareaccess.com`).'
             ].join('\n');
 
             const { data: comments } = await github.rest.issues.listComments({
