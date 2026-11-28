@@ -95,6 +95,36 @@ CI checks and Cloudflare Worker deployments are decoupled into two workflows:
 - **Triggers Deploy**: Changes to `src/**`, `server/**`, `functions/**`, `public/**`, `index.html`, `wrangler.json`, build dependencies (`package.json`, `vite.config.ts`, etc.), and workflow files (`.github/workflows/ci.yml`, `.github/workflows/deploy.yml`, `.github/workflows/deploy-staging.yml`).
 - **Does NOT Trigger Deploy**: Changes only to `supabase/**`, `docs/**`, `README.md`, or `.gitignore`.
 
+### Staging Preview Lifecycle
+
+```mermaid
+sequenceDiagram
+    actor Dev as Developer
+    participant GH as GitHub Actions (deploy-staging.yml)
+    participant SB as mocksignal-staging (Supabase)
+    participant CF as Cloudflare Preview + Access
+
+    Dev->>GH: Add deploy-staging label (or workflow_dispatch)
+    GH->>GH: Prod-Ref Guard (blocks prod DB ref)
+    GH->>SB: supabase db reset + seed dev-users.sql
+    GH->>GH: Vite build (VITE_ENABLE_DEV_LOGIN=true)
+    GH->>CF: wrangler preview --name pr-N
+    GH->>GH: Record staging-previews deployment + comment PR URL
+
+    Dev->>CF: Open pr-N-mocksignal.karkir0003.workers.dev
+    CF-->>Dev: Zero Trust gate (mocksignal-dev.cloudflareaccess.com)
+    Dev->>CF: Verify allowlisted email + One-Time PIN
+    CF->>SB: App reads/writes + auth (emails simulated)
+
+    alt PR closed or deploy-staging label removed
+        Dev->>GH: Close PR or remove label
+        GH->>CF: wrangler preview delete --name pr-N
+    else Age >= STAGING_PREVIEW_TTL_HOURS (24h)
+        GH->>CF: Hourly cron runs wrangler preview delete --name pr-N
+    end
+    GH->>GH: Mark deployment inactive + update PR comment
+```
+
 ### Edge Functions (`functions/api/`)
 - API endpoints run inside Cloudflare Workers runtime.
 - Use the Request/Response Web Standards API.
