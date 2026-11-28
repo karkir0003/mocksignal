@@ -12,8 +12,11 @@ on:
         required: false
         default: "manual-staging"
   schedule:
-    # Enforce 24-hour max lifetime for active staging preview URLs
+    # Enforce max lifetime for active staging preview URLs (configured via STAGING_PREVIEW_TTL_HOURS)
     - cron: "0 * * * *"
+
+env:
+  STAGING_PREVIEW_TTL_HOURS: "24"
 
 # Serialize staging deploys because all previews share one mocksignal-staging database
 concurrency:
@@ -201,13 +204,15 @@ jobs:
               },
             });
 
+            const ttlHours = Number(process.env.STAGING_PREVIEW_TTL_HOURS || '24');
+
             await github.rest.repos.createDeploymentStatus({
               owner: context.repo.owner,
               repo: context.repo.repo,
               deployment_id: deployment.id,
               state: 'success',
               environment_url: previewUrl,
-              description: 'Active staging preview (expires in 24h)',
+              description: `Active staging preview (expires in ${ttlHours}h)`,
             });
 
       - name: Post or update PR preview comment
@@ -218,14 +223,15 @@ jobs:
             const marker = '<!-- mocksignal-staging-preview -->';
             const previewUrl = '${{ steps.preview.outputs.url }}';
             const commitSha = '${{ github.event.pull_request.head.sha }}'.slice(0, 7);
-            const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+            const ttlHours = Number(process.env.STAGING_PREVIEW_TTL_HOURS || '24');
+            const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000).toISOString();
             const body = [
               marker,
               '### Staging Preview Ready',
               '',
               `- **Preview URL:** ${previewUrl}`,
               `- **Commit:** \`${commitSha}\``,
-              `- **Expires after:** \`${expiresAt}\` (24h TTL)`,
+              `- **Expires after:** \`${expiresAt}\` (${ttlHours}h TTL)`,
               '',
               '**Test Credentials (`password123`):**',
               '| Role | Email |',
@@ -336,7 +342,7 @@ jobs:
             }
 
   expire:
-    name: Expire Staging Previews Older Than 24h
+    name: Expire Stale Staging Previews
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
     environment: staging
@@ -349,12 +355,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Find expired previews (>24h)
+      - name: Find expired previews (>TTL)
         id: expired
         uses: actions/github-script@v7
         with:
           script: |
-            const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
+            const parsedTtl = Number(process.env.STAGING_PREVIEW_TTL_HOURS || '24');
+            const ttlHours = Number.isFinite(parsedTtl) && parsedTtl >= 0 ? parsedTtl : 24;
+            const cutoffMs = Date.now() - ttlHours * 60 * 60 * 1000;
             const { data: deployments } = await github.rest.repos.listDeployments({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -412,6 +420,7 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
+            const ttlHours = Number(process.env.STAGING_PREVIEW_TTL_HOURS || '24');
             const items = JSON.parse(process.env.EXPIRED_ITEMS || '[]');
             const marker = '<!-- mocksignal-staging-preview -->';
             for (const item of items) {
@@ -420,7 +429,7 @@ jobs:
                 repo: context.repo.repo,
                 deployment_id: item.deployment_id,
                 state: 'inactive',
-                description: 'Expired after 24h TTL',
+                description: `Expired after ${ttlHours}h TTL`,
               });
 
               if (item.pr_number) {
@@ -436,7 +445,7 @@ jobs:
                     owner: context.repo.owner,
                     repo: context.repo.repo,
                     comment_id: existing.id,
-                    body: `${marker}\n### Staging Preview Expired (24h TTL)\n\nPreview \`${item.preview_name}\` was automatically deleted after 24 hours. Push a commit or re-apply the \`deploy-staging\` label to spin up a fresh preview.`,
+                    body: `${marker}\n### Staging Preview Expired (${ttlHours}h TTL)\n\nPreview \`${item.preview_name}\` was automatically deleted after ${ttlHours} hours. Push a commit or re-apply the \`deploy-staging\` label to spin up a fresh preview.`,
                   });
                 }
               }
