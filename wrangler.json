@@ -14,6 +14,14 @@
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vcTAsD-hJ5Cn_-Hr9z2rkQ_yDmg1kKU",
     "VITE_APP_URL": "https://mocksignal.karkir0003.workers.dev",
     "STRIPE_TIP_URL": "https://buy.stripe.com/cNi6oG6Wb5tlgNpfg93ks01"
+  },
+  "previews": {
+    "vars": {
+      "SUPABASE_URL": "https://qrnxwomatvbtyrisglpe.supabase.co",
+      "SUPABASE_ANON_KEY": "sb_publishable_WTYMmQfomX0IHkYNRYtJFg_DoITg_9a",
+      "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_WTYMmQfomX0IHkYNRYtJFg_DoITg_9a",
+      "STRIPE_TIP_URL": "https://buy.stripe.com/cNi6oG6Wb5tlgNpfg93ks01"
+    }
   }
 }
 

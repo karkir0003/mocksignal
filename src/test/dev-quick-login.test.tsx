@@ -1,8 +1,15 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { DevQuickLogin } from '../components/auth/DevQuickLogin';
+import { DevQuickLogin, isDevLoginEnabled } from '../components/auth/DevQuickLogin';
 
 describe('DevQuickLogin Component', () => {
+  it('enables quick-login in dev mode or when VITE_ENABLE_DEV_LOGIN is true', () => {
+    expect(isDevLoginEnabled({ DEV: true })).toBe(true);
+    expect(isDevLoginEnabled({ DEV: false, VITE_ENABLE_DEV_LOGIN: 'true' })).toBe(true);
+    expect(isDevLoginEnabled({ DEV: false, VITE_ENABLE_DEV_LOGIN: 'false' })).toBe(false);
+    expect(isDevLoginEnabled({ DEV: false })).toBe(false);
+  });
+
   it('renders all three synthetic dev accounts', () => {
     const handleLogin = vi.fn();
     render(<DevQuickLogin onLogin={handleLogin} />);

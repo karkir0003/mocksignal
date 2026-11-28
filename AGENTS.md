@@ -91,7 +91,8 @@ This document provides instructions, architectural boundaries, security policies
 CI checks and Cloudflare Worker deployments are decoupled into two workflows:
 - **`.github/workflows/ci.yml` (`CI`)**: Runs path-filtered checks in parallel (`validate` for app/build paths and `test-migrations` for `supabase/**`) and uploads the `dist` artifact on `main` pushes when app paths changed.
 - **`.github/workflows/deploy.yml` (`Deploy to Cloudflare Workers`)**: Triggers via `workflow_run` only after `CI` succeeds on `main` (reusing the `dist` artifact and skipping deploy if no app paths changed) or manually via `workflow_dispatch`.
-- **Triggers Deploy**: Changes to `src/**`, `server/**`, `functions/**`, `public/**`, `index.html`, `wrangler.json`, build dependencies (`package.json`, `vite.config.ts`, etc.), and workflow files (`.github/workflows/ci.yml`, `.github/workflows/deploy.yml`).
+- **`.github/workflows/deploy-staging.yml` (`Deploy Staging Preview`)**: Opt-in PR preview workflow (triggered by the `deploy-staging` PR label or manual `workflow_dispatch`) that resets the isolated `mocksignal-staging` Supabase DB (`supabase/migrations/` + `supabase/dev-users.sql`), builds with `VITE_ENABLE_DEV_LOGIN=true`, and deploys an ephemeral `wrangler preview` URL (`previews.vars` in `wrangler.json`).
+- **Triggers Deploy**: Changes to `src/**`, `server/**`, `functions/**`, `public/**`, `index.html`, `wrangler.json`, build dependencies (`package.json`, `vite.config.ts`, etc.), and workflow files (`.github/workflows/ci.yml`, `.github/workflows/deploy.yml`, `.github/workflows/deploy-staging.yml`).
 - **Does NOT Trigger Deploy**: Changes only to `supabase/**`, `docs/**`, `README.md`, or `.gitignore`.
 
 ### Edge Functions (`functions/api/`)

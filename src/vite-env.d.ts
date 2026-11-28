@@ -8,6 +8,7 @@ interface ImportMetaEnv {
   readonly RESEND_API_KEY?: string;
   readonly RESEND_FROM_EMAIL?: string;
   readonly VITE_GA_MEASUREMENT_ID?: string;
+  readonly VITE_ENABLE_DEV_LOGIN?: string;
 }
 
 interface ImportMeta {
