@@ -4,7 +4,11 @@
   "main": "server/index.ts",
   "compatibility_date": "2026-11-14",
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    }
   },
   "assets": {
     "directory": "./dist",
@@ -19,6 +23,14 @@
     "STRIPE_TIP_URL": "https://buy.stripe.com/cNi6oG6Wb5tlgNpfg93ks01"
   },
   "previews": {
+    "observability": {
+      "enabled": true,
+      "logs": {
+        "enabled": true,
+        "invocation_logs": true,
+        "persist": true
+      }
+    },
     "vars": {
       "SUPABASE_URL": "https://qrnxwomatvbtyrisglpe.supabase.co",
       "SUPABASE_ANON_KEY": "sb_publishable_WTYMmQfomX0IHkYNRYtJFg_DoITg_9a",
