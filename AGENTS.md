@@ -95,6 +95,23 @@ CI checks and Cloudflare Worker deployments are decoupled into two workflows:
 - **Triggers Deploy**: Changes to `src/**`, `server/**`, `functions/**`, `public/**`, `index.html`, `wrangler.json`, build dependencies (`package.json`, `vite.config.ts`, etc.), and workflow files (`.github/workflows/ci.yml`, `.github/workflows/deploy.yml`, `.github/workflows/deploy-staging.yml`).
 - **Does NOT Trigger Deploy**: Changes only to `supabase/**`, `docs/**`, `README.md`, or `.gitignore`.
 
+### Staging Preview Lifecycle
+
+```mermaid
+flowchart TD
+    T["Trigger: PR label deploy-staging or workflow_dispatch"] --> G["Prod-Ref Guard (blocks prod DB ref)"]
+    G --> DB["Reset and seed mocksignal-staging (migrations + dev-users.sql)"]
+    DB --> B["Vite build (VITE_ENABLE_DEV_LOGIN=true, staging env)"]
+    B --> CF["Deploy Cloudflare Worker Preview (wrangler preview)"]
+    CF --> REC["Record staging-previews deployment + post PR comment"]
+
+    CF -. "Edge auth gate" .-> ZT["Cloudflare Zero Trust (mocksignal-dev.cloudflareaccess.com)"]
+    CF -. "App DB + simulated email" .-> SB["mocksignal-staging Supabase (RESEND_API_KEY unset)"]
+
+    C1["PR closed or deploy-staging label removed"] --> DEL["wrangler preview delete + mark deployment inactive"]
+    C2["Hourly cron (age >= STAGING_PREVIEW_TTL_HOURS)"] --> DEL
+```
+
 ### Edge Functions (`functions/api/`)
 - API endpoints run inside Cloudflare Workers runtime.
 - Use the Request/Response Web Standards API.
