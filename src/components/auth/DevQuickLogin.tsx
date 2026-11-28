@@ -26,9 +26,15 @@ const DEV_ACCOUNTS = [
   },
 ] as const;
 
+export function isDevLoginEnabled(
+  env: { DEV?: boolean; VITE_ENABLE_DEV_LOGIN?: string } = import.meta.env
+): boolean {
+  return Boolean(env.DEV) || env.VITE_ENABLE_DEV_LOGIN === 'true';
+}
+
 export function DevQuickLogin({ onLogin, isSubmitting = false }: DevQuickLoginProps) {
-  // In production builds, this component compiles away to null
-  if (!import.meta.env.DEV) {
+  // In production builds, this component compiles away to null unless explicitly enabled for staging previews
+  if (!isDevLoginEnabled()) {
     return null;
   }
 

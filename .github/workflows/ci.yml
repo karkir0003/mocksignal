@@ -47,6 +47,7 @@ jobs:
               - 'postcss.config.js'
               - '.github/workflows/ci.yml'
               - '.github/workflows/deploy.yml'
+              - '.github/workflows/deploy-staging.yml'
             migrations:
               - 'supabase/**'
               - '.github/workflows/ci.yml'

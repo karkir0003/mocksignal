@@ -1,0 +1,461 @@
+name: Deploy Staging Preview
+
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled, unlabeled, synchronize, reopened, closed]
+  # Manual dispatch supports both ad-hoc preview deploys (without needing a PR label)
+  # and on-demand TTL cleanup testing (ttl_hours=0) instead of waiting 24h for cron.
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Action to run"
+        type: choice
+        options:
+          - deploy
+          - expire
+        default: deploy
+      preview_name:
+        description: "Cloudflare preview name (for deploy, e.g. pr-15 or manual-staging)"
+        required: false
+        default: "manual-staging"
+      ttl_hours:
+        description: "Expire previews older than N hours (for expire; 0 expires all active previews)"
+        required: false
+        default: "24"
+  schedule:
+    # Enforce 24-hour max lifetime for active staging preview URLs
+    - cron: "0 * * * *"
+
+# Serialize staging deploys because all previews share one mocksignal-staging database
+concurrency:
+  group: deploy-staging-shared
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Reset Staging DB & Deploy Preview
+    if: >
+      (github.event_name == 'workflow_dispatch' && (inputs.action || 'deploy') == 'deploy') ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(github.event.pull_request.labels.*.name, 'deploy-staging') &&
+       (github.event.action == 'synchronize' ||
+        github.event.action == 'reopened' ||
+        (github.event.action == 'labeled' && github.event.label.name == 'deploy-staging')))
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      contents: read
+      pull-requests: write
+      deployments: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Compute preview name & URL
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            PREVIEW_NAME="pr-${{ github.event.pull_request.number }}"
+          else
+            RAW_NAME="${{ inputs.preview_name }}"
+            PREVIEW_NAME=$(echo "${RAW_NAME:-manual-staging}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9-]+/-/g; s/^-+|-+$//g' | cut -c1-28)
+            PREVIEW_NAME="${PREVIEW_NAME:-manual-staging}"
+          fi
+          echo "preview_name=${PREVIEW_NAME}" >> "$GITHUB_OUTPUT"
+          echo "expected_url=https://${PREVIEW_NAME}-mocksignal.karkir0003.workers.dev" >> "$GITHUB_OUTPUT"
+
+      - name: Verify staging secrets & guard against production target
+        env:
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+          STAGING_SUPABASE_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          for var_name in STAGING_SUPABASE_URL STAGING_SUPABASE_ANON_KEY STAGING_SUPABASE_DB_URL CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [ -z "${!var_name}" ]; then
+              echo "::error::Missing required secret: ${var_name}. Configure it in GitHub Environment 'staging' or repository secrets."
+              exit 1
+            fi
+          done
+
+          PROD_REF="igazswhnqsoodtqjeahg"
+          for val in "$STAGING_SUPABASE_URL" "$STAGING_SUPABASE_ANON_KEY" "$STAGING_SUPABASE_DB_URL"; do
+            if echo "$val" | grep -q "$PROD_REF"; then
+              echo "::error::ABORTED: Staging secret references production Supabase project (${PROD_REF})."
+              exit 1
+            fi
+          done
+
+          if ! echo "$STAGING_SUPABASE_URL" | grep -qE '^https://[a-z0-9-]+\.supabase\.co/?$'; then
+            echo "::error::STAGING_SUPABASE_URL must be a valid https://<ref>.supabase.co URL."
+            exit 1
+          fi
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: latest
+
+      - name: Ensure PostgreSQL client is available
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+
+      - name: Reset & seed mocksignal-staging database
+        env:
+          STAGING_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+        run: |
+          supabase db reset --db-url "$STAGING_DB_URL" --no-seed --yes
+          psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 -f supabase/dev-users.sql
+
+      - name: Setup Node.js & Yarn
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: "yarn"
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile --ignore-engines
+
+      - name: Typecheck & build staging bundle
+        run: yarn typecheck && yarn build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+          VITE_APP_URL: ${{ steps.meta.outputs.expected_url }}
+          VITE_ENABLE_DEV_LOGIN: "true"
+          VITE_GA_MEASUREMENT_ID: ""
+
+      - name: Deploy Cloudflare Worker Preview
+        id: preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_NAME: ${{ steps.meta.outputs.preview_name }}
+          EXPECTED_URL: ${{ steps.meta.outputs.expected_url }}
+        run: |
+          RAW_JSON=$(npx --yes wrangler@latest preview --name "$PREVIEW_NAME" --ignore-base-config --json)
+          echo "$RAW_JSON"
+          PREVIEW_URL=$(node -e '
+            const raw = process.argv[1];
+            let url = "";
+            for (const line of raw.split(/\r?\n/).reverse()) {
+              try {
+                const parsed = JSON.parse(line);
+                url = parsed?.preview?.urls?.[0] || parsed?.preview_url || parsed?.url || parsed?.urls?.[0] || "";
+                if (url) break;
+              } catch {}
+            }
+            if (!url) {
+              try {
+                const parsed = JSON.parse(raw);
+                url = parsed?.preview?.urls?.[0] || parsed?.preview_url || parsed?.url || parsed?.urls?.[0] || "";
+              } catch {}
+            }
+            process.stdout.write(url || process.argv[2]);
+          ' "$RAW_JSON" "$EXPECTED_URL")
+          echo "url=${PREVIEW_URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Record preview deployment for 24h TTL tracking
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const previewName = '${{ steps.meta.outputs.preview_name }}';
+            const previewUrl = '${{ steps.preview.outputs.url }}';
+            const prNumber = '${{ github.event.pull_request.number }}' || null;
+            const ref = '${{ github.event.pull_request.head.sha || github.sha }}';
+
+            const { data: existing } = await github.rest.repos.listDeployments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              environment: 'staging-previews',
+              per_page: 50,
+            });
+            for (const dep of existing) {
+              if (dep.payload?.preview_name !== previewName) continue;
+              const { data: statuses } = await github.rest.repos.listDeploymentStatuses({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                deployment_id: dep.id,
+                per_page: 1,
+              });
+              if (statuses[0]?.state === 'success') {
+                await github.rest.repos.createDeploymentStatus({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  deployment_id: dep.id,
+                  state: 'inactive',
+                  description: 'Superseded by a newer staging preview deployment',
+                });
+              }
+            }
+
+            const { data: deployment } = await github.rest.repos.createDeployment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref,
+              environment: 'staging-previews',
+              auto_merge: false,
+              required_contexts: [],
+              transient_environment: true,
+              description: `Staging preview ${previewName}`,
+              payload: {
+                preview_name: previewName,
+                preview_url: previewUrl,
+                pr_number: prNumber ? Number(prNumber) : null,
+              },
+            });
+
+            await github.rest.repos.createDeploymentStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              deployment_id: deployment.id,
+              state: 'success',
+              environment_url: previewUrl,
+              description: 'Active staging preview (expires in 24h)',
+            });
+
+      - name: Post or update PR preview comment
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = '<!-- mocksignal-staging-preview -->';
+            const previewUrl = '${{ steps.preview.outputs.url }}';
+            const commitSha = '${{ github.event.pull_request.head.sha }}'.slice(0, 7);
+            const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+            const body = [
+              marker,
+              '### Staging Preview Ready',
+              '',
+              `- **Preview URL:** ${previewUrl}`,
+              `- **Commit:** \`${commitSha}\``,
+              `- **Expires after:** \`${expiresAt}\` (24h TTL)`,
+              '',
+              '**Test Credentials (`password123`):**',
+              '| Role | Email |',
+              '| :--- | :--- |',
+              '| Admin | `admin@mocksignal.local` |',
+              '| Interviewer | `interviewer@mocksignal.local` |',
+              '| Candidate | `candidate@mocksignal.local` |',
+              '',
+              '> Protected by Cloudflare Access (`mocksignal-dev.cloudflareaccess.com`).'
+            ].join('\n');
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              per_page: 100,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+  cleanup:
+    name: Delete Closed or Unlabeled PR Preview
+    if: >
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      ((github.event.action == 'closed' && contains(github.event.pull_request.labels.*.name, 'deploy-staging')) ||
+       (github.event.action == 'unlabeled' && github.event.label.name == 'deploy-staging'))
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      contents: read
+      pull-requests: write
+      deployments: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Delete Cloudflare Worker Preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+        run: |
+          npx --yes wrangler@latest preview delete --name "$PREVIEW_NAME" --skip-confirmation || true
+
+      - name: Mark deployment inactive & update PR comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const previewName = 'pr-${{ github.event.pull_request.number }}';
+            const reason = '${{ github.event.action }}' === 'closed' ? 'PR closed' : 'deploy-staging label removed';
+
+            const { data: deployments } = await github.rest.repos.listDeployments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              environment: 'staging-previews',
+              per_page: 50,
+            });
+            for (const dep of deployments) {
+              if (dep.payload?.preview_name !== previewName) continue;
+              const { data: statuses } = await github.rest.repos.listDeploymentStatuses({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                deployment_id: dep.id,
+                per_page: 1,
+              });
+              if (statuses[0]?.state === 'success') {
+                await github.rest.repos.createDeploymentStatus({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  deployment_id: dep.id,
+                  state: 'inactive',
+                  description: `Deleted (${reason})`,
+                });
+              }
+            }
+
+            const marker = '<!-- mocksignal-staging-preview -->';
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              per_page: 100,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body: `${marker}\n### Staging Preview Removed\n\nThis preview environment was torn down (${reason}). Re-apply the \`deploy-staging\` label on an open PR to spin up a fresh preview.`,
+              });
+            }
+
+  expire:
+    name: Expire Staging Previews Older Than 24h
+    if: >
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'expire')
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      contents: read
+      pull-requests: write
+      deployments: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Find expired previews (>TTL)
+        id: expired
+        env:
+          TTL_HOURS_INPUT: ${{ github.event_name == 'schedule' && '24' || inputs.ttl_hours }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const parsedTtl = Number(process.env.TTL_HOURS_INPUT ?? '24');
+            const ttlHours = Number.isFinite(parsedTtl) && parsedTtl >= 0 ? parsedTtl : 24;
+            const cutoffMs = Date.now() - ttlHours * 60 * 60 * 1000;
+            const { data: deployments } = await github.rest.repos.listDeployments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              environment: 'staging-previews',
+              per_page: 100,
+            });
+
+            const expired = [];
+            for (const dep of deployments) {
+              const previewName = dep.payload?.preview_name;
+              if (!previewName) continue;
+              const { data: statuses } = await github.rest.repos.listDeploymentStatuses({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                deployment_id: dep.id,
+                per_page: 1,
+              });
+              const latest = statuses[0];
+              if (!latest || latest.state !== 'success') continue;
+              if (Date.parse(latest.created_at) <= cutoffMs) {
+                expired.push({
+                  deployment_id: dep.id,
+                  preview_name: previewName,
+                  pr_number: dep.payload?.pr_number || null,
+                });
+              }
+            }
+            core.setOutput('items', JSON.stringify(expired));
+
+      - name: Delete expired Cloudflare Worker Previews
+        if: steps.expired.outputs.items != '[]'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          EXPIRED_ITEMS: ${{ steps.expired.outputs.items }}
+        run: |
+          node -e '
+            const { execFileSync } = require("child_process");
+            const items = JSON.parse(process.env.EXPIRED_ITEMS || "[]");
+            for (const item of items) {
+              if (!/^[a-z0-9-]+$/.test(item.preview_name)) continue;
+              console.log("Deleting expired preview:", item.preview_name);
+              try {
+                execFileSync("npx", ["--yes", "wrangler@latest", "preview", "delete", "--name", item.preview_name, "--skip-confirmation"], { stdio: "inherit" });
+              } catch (err) {
+                console.warn("Preview delete failed or already absent:", item.preview_name);
+              }
+            }
+          '
+
+      - name: Mark expired deployments inactive & update PR comments
+        if: steps.expired.outputs.items != '[]'
+        env:
+          EXPIRED_ITEMS: ${{ steps.expired.outputs.items }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const items = JSON.parse(process.env.EXPIRED_ITEMS || '[]');
+            const marker = '<!-- mocksignal-staging-preview -->';
+            for (const item of items) {
+              await github.rest.repos.createDeploymentStatus({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                deployment_id: item.deployment_id,
+                state: 'inactive',
+                description: 'Expired after 24h TTL',
+              });
+
+              if (item.pr_number) {
+                const { data: comments } = await github.rest.issues.listComments({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: item.pr_number,
+                  per_page: 100,
+                });
+                const existing = comments.find((c) => c.body && c.body.includes(marker));
+                if (existing) {
+                  await github.rest.issues.updateComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    comment_id: existing.id,
+                    body: `${marker}\n### Staging Preview Expired (24h TTL)\n\nPreview \`${item.preview_name}\` was automatically deleted after 24 hours. Push a commit or re-apply the \`deploy-staging\` label to spin up a fresh preview.`,
+                  });
+                }
+              }
+            }
