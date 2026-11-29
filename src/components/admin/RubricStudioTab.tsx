@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   X,
 } from 'lucide-react';
+import { RubricScaleDescription, normalizeRubricScale } from '../common/RubricScaleDescription';
 
 export const SCALE_LABELS: Record<number, string> = {
   1: 'Very Poor',
@@ -59,14 +60,22 @@ export function RubricStudioTab({
 
   const handleStartEditCriterion = (criterion: RubricCriterion) => {
     setEditingCriterionId(criterion.id);
+    const extractScaleText = (lvl: number) => {
+      const parsed = normalizeRubricScale(criterion.scale_descriptions?.[String(lvl)]);
+      if (parsed.example) {
+        return `${parsed.description}\n\n> "${parsed.example}"`;
+      }
+      return parsed.description;
+    };
+
     setEditCriterionForm({
       label: criterion.label,
       scale_descriptions: {
-        '1': criterion.scale_descriptions?.['1'] || '',
-        '2': criterion.scale_descriptions?.['2'] || '',
-        '3': criterion.scale_descriptions?.['3'] || '',
-        '4': criterion.scale_descriptions?.['4'] || '',
-        '5': criterion.scale_descriptions?.['5'] || '',
+        '1': extractScaleText(1),
+        '2': extractScaleText(2),
+        '3': extractScaleText(3),
+        '4': extractScaleText(4),
+        '5': extractScaleText(5),
       },
     });
   };
@@ -88,12 +97,24 @@ export function RubricStudioTab({
 
     try {
       setIsSavingRubric(true);
+      const parseFormLevel = (lvl: number) => {
+        const raw = editCriterionForm.scale_descriptions[String(lvl)]?.trim() || '';
+        const parsed = normalizeRubricScale(raw);
+        if (parsed.example) {
+          return {
+            description: parsed.description,
+            example: parsed.example,
+          };
+        }
+        return parsed.description;
+      };
+
       const updatedScales = {
-        '1': editCriterionForm.scale_descriptions['1']?.trim() || '',
-        '2': editCriterionForm.scale_descriptions['2']?.trim() || '',
-        '3': editCriterionForm.scale_descriptions['3']?.trim() || '',
-        '4': editCriterionForm.scale_descriptions['4']?.trim() || '',
-        '5': editCriterionForm.scale_descriptions['5']?.trim() || '',
+        '1': parseFormLevel(1),
+        '2': parseFormLevel(2),
+        '3': parseFormLevel(3),
+        '4': parseFormLevel(4),
+        '5': parseFormLevel(5),
       };
 
       const { error } = await supabase
@@ -377,9 +398,10 @@ export function RubricStudioTab({
                         <span className="inline-block font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
                           {lvl} • {SCALE_LABELS[lvl]}
                         </span>
-                        <p className="text-[11px] text-slate-600 leading-relaxed">
-                          {desc || <span className="italic text-slate-400">No definition set</span>}
-                        </p>
+                        <RubricScaleDescription
+                          value={desc}
+                          compact
+                        />
                       </div>
                     );
                   })}

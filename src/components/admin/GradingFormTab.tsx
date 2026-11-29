@@ -37,6 +37,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { SCALE_LABELS } from './RubricStudioTab';
+import { RubricScaleDescription } from '../common/RubricScaleDescription';
 
 interface GradingFormTabProps {
   interviewTypes: InterviewType[];
@@ -1025,9 +1026,10 @@ export function GradingFormTab({
                                 </div>
                               </div>
 
-                              <p className="text-[11px] leading-relaxed text-slate-600 line-clamp-4">
-                                {desc || <span className="italic text-slate-400">No description provided</span>}
-                              </p>
+                              <RubricScaleDescription
+                                value={desc}
+                                compact
+                              />
                             </button>
                           );
                         })}
@@ -1266,13 +1268,10 @@ export function GradingFormTab({
                                     />
                                   )}
                                 </div>
-                                <p
-                                  className={`text-[11px] leading-relaxed ${
-                                    tableExpandedText ? '' : 'line-clamp-3'
-                                  }`}
-                                >
-                                  {desc || <span className="italic text-slate-400">No definition</span>}
-                                </p>
+                                <RubricScaleDescription
+                                  value={desc}
+                                  compact={!tableExpandedText}
+                                />
                               </td>
                             );
                           })}

@@ -1,4 +1,4 @@
-import { HireabilityVerdict, UserRole } from './index';
+import { HireabilityVerdict, UserRole, RubricScaleDescriptions } from './index';
 
 export type Json =
   | string
@@ -83,7 +83,7 @@ export interface Database {
           interview_type_id: string;
           criterion_key: string;
           label: string;
-          scale_descriptions: Record<string, string>;
+          scale_descriptions: RubricScaleDescriptions;
           display_order: number;
           is_active: boolean;
         };
@@ -92,7 +92,7 @@ export interface Database {
           interview_type_id: string;
           criterion_key: string;
           label: string;
-          scale_descriptions: Record<string, string>;
+          scale_descriptions: RubricScaleDescriptions;
           display_order?: number;
           is_active?: boolean;
         };
@@ -101,7 +101,7 @@ export interface Database {
           interview_type_id?: string;
           criterion_key?: string;
           label?: string;
-          scale_descriptions?: Record<string, string>;
+          scale_descriptions?: RubricScaleDescriptions;
           display_order?: number;
           is_active?: boolean;
         };

@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { PublicScorecard, RubricCriterion } from '../types';
 import { FeedbackMarkdown } from '../components/common/FeedbackMarkdown';
+import { RubricScaleDescription } from '../components/common/RubricScaleDescription';
 import { HireabilityBadge, ScoreBadge, ScoreProgressBar } from '../components/common/Badges';
 import { useToast } from '../components/common/Toast';
 import { useAuth } from '../contexts/AuthContext';
@@ -406,9 +407,9 @@ export function PublicScorecardPage() {
                         Calibrated Benchmark
                       </span>
                     </div>
-                    <p className="text-xs text-blue-950 font-medium leading-relaxed pl-7">
-                      {achievedDesc}
-                    </p>
+                    <div className="pl-7">
+                      <RubricScaleDescription value={achievedDesc} />
+                    </div>
                   </div>
                 ) : null}
 
@@ -457,9 +458,10 @@ export function PublicScorecardPage() {
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-[11px] leading-relaxed">
-                                  {desc}
-                                </p>
+                                <RubricScaleDescription
+                                  value={desc}
+                                  compact
+                                />
                               </div>
                             </div>
                           );
