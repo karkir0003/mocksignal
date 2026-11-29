@@ -973,7 +973,7 @@ export function GradingFormTab({
 
                     {/* 1–5 Radio Card Selector with calibrated descriptions */}
                     <div>
-                      <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+                      <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-3">
                         {[1, 2, 3, 4, 5].map((lvl) => {
                           const isSelected = state.score === lvl;
                           const desc = criterion.scale_descriptions?.[String(lvl)];
@@ -991,7 +991,7 @@ export function GradingFormTab({
                                   },
                                 }));
                               }}
-                              className={`p-3.5 rounded-xl border text-left flex flex-col justify-between gap-2.5 transition ${
+                              className={`p-4 rounded-xl border text-left flex flex-col justify-between gap-3 transition min-h-[140px] ${
                                 isSelected
                                   ? lvl >= 4
                                     ? 'bg-emerald-50/70 border-emerald-500 shadow-sm ring-2 ring-emerald-500/20'
@@ -1016,7 +1016,7 @@ export function GradingFormTab({
                                   {lvl} • {SCALE_LABELS[lvl]}
                                 </span>
                                 <div
-                                  className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                                  className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
                                     isSelected
                                       ? 'border-blue-600 bg-blue-600 text-white'
                                       : 'border-slate-300 bg-white'
@@ -1026,10 +1026,12 @@ export function GradingFormTab({
                                 </div>
                               </div>
 
-                              <RubricScaleDescription
-                                value={desc}
-                                compact
-                              />
+                              <div className="flex-1 w-full flex flex-col justify-start">
+                                <RubricScaleDescription
+                                  value={desc}
+                                  compact
+                                />
+                              </div>
                             </button>
                           );
                         })}
