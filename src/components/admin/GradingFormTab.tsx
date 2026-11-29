@@ -1211,11 +1211,80 @@ export function GradingFormTab({
                             <button
                               type="button"
                               onClick={() => toggleCommentBox(criterion.criterion_key)}
-                              className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-blue-600"
+                              className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 hover:text-blue-600 transition"
                             >
                               <MessageSquare className="h-3 w-3" />
                               <span>{isOpen ? 'Close note' : 'Add note'}</span>
+                              {state.justification && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-blue-600 inline-block" />
+                              )}
+                              <ChevronDown className={`h-3 w-3 text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-blue-600' : ''}`} />
                             </button>
+
+                            {isOpen && (
+                              <div className="mt-3 p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-2 animate-in fade-in duration-150">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                    Axis Note
+                                  </span>
+                                  <div className="flex items-center gap-1 text-[10px]">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setCriteriaState((prev) => ({
+                                          ...prev,
+                                          [criterion.criterion_key]: { ...state, preview: false },
+                                        }))
+                                      }
+                                      className={`font-semibold transition ${
+                                        !state.preview ? 'text-blue-600' : 'text-slate-400'
+                                      }`}
+                                    >
+                                      Edit
+                                    </button>
+                                    <span className="text-slate-300">|</span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setCriteriaState((prev) => ({
+                                          ...prev,
+                                          [criterion.criterion_key]: { ...state, preview: true },
+                                        }))
+                                      }
+                                      className={`font-semibold transition ${
+                                        state.preview ? 'text-blue-600' : 'text-slate-400'
+                                      }`}
+                                    >
+                                      Preview
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {!state.preview ? (
+                                  <textarea
+                                    rows={3}
+                                    value={state.justification}
+                                    onChange={(e) =>
+                                      setCriteriaState((prev) => ({
+                                        ...prev,
+                                        [criterion.criterion_key]: {
+                                          ...state,
+                                          justification: e.target.value,
+                                        },
+                                      }))
+                                    }
+                                    placeholder="Notes on candidate code, approach, or behavior..."
+                                    className="block w-full p-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-600 leading-snug font-mono bg-slate-50/50"
+                                  />
+                                ) : (
+                                  <div className="p-2 rounded-lg border border-slate-100 bg-slate-50 text-[11px] min-h-[50px]">
+                                    <FeedbackMarkdown
+                                      content={state.justification || '_No notes written yet._'}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </td>
 
                           {[1, 2, 3, 4, 5].map((lvl) => {
