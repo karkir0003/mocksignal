@@ -116,3 +116,6 @@ jobs:
 
       - name: Replay All Migrations Cleanly
         run: supabase db reset
+
+      - name: Verify Row Level Security (RLS) & Access Control
+        run: docker exec -i $(docker ps -q -f name=supabase_db_) psql -U postgres -d postgres -f - < supabase/tests/rls_security.sql
