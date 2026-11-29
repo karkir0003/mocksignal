@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { Quote } from 'lucide-react';
 import { RubricScaleValue } from '../../types';
 
 interface RubricScaleDescriptionProps {
@@ -71,7 +70,7 @@ export function isValidScaleValue(value: RubricScaleValue | undefined | null): b
 /**
  * Beautifully renders a rubric scale item:
  * 1. The behavioral definition description.
- * 2. An elegant, subtle quote badge / callout if an auditory quote example is provided.
+ * 2. An explicit, high-contrast example callout if an auditory quote/behavioral example is provided.
  */
 export function RubricScaleDescription({
   value,
@@ -94,14 +93,16 @@ export function RubricScaleDescription({
 
       {example && (
         <div
-          className={`rounded-lg bg-blue-50/70 border border-blue-100/90 text-blue-900 flex items-start gap-1.5 p-1.5 ${
-            compact ? 'text-[10px]' : 'text-xs'
+          className={`rounded-md bg-slate-50 border-l-2 border-blue-500 pl-2 pr-1.5 py-1 text-slate-800 ${
+            compact ? 'text-[11px] leading-snug' : 'text-xs leading-relaxed'
           }`}
         >
-          <Quote className="h-3 w-3 text-blue-500 shrink-0 mt-0.5 opacity-80" />
-          <p className="italic font-serif leading-snug line-clamp-2">
+          <span className="font-semibold text-blue-700 not-italic mr-1 tracking-tight">
+            Sounds like:
+          </span>
+          <span className="italic text-slate-700">
             "{example}"
-          </p>
+          </span>
         </div>
       )}
     </div>
