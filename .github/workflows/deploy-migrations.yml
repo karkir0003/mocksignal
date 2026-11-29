@@ -1,0 +1,82 @@
+name: Deploy Supabase Migrations to Production
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-supabase-migrations-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy-migrations:
+    name: Push Migrations to Supabase Production
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: latest
+
+      - name: Verify Supabase Production Credentials
+        id: creds-check
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL || secrets.PROD_SUPABASE_DB_URL }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+        run: |
+          if [ -n "$SUPABASE_DB_URL" ]; then
+            echo "auth_mode=db_url" >> "$GITHUB_OUTPUT"
+            echo "✓ Found direct database connection URL secret."
+          elif [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_PROJECT_ID" ]; then
+            echo "auth_mode=cli_token" >> "$GITHUB_OUTPUT"
+            echo "✓ Found Supabase Management API token and Project ID."
+          else
+            echo "::warning::Neither SUPABASE_DB_URL nor (SUPABASE_ACCESS_TOKEN + SUPABASE_PROJECT_ID) are configured in repository secrets."
+            echo "::notice::To enable automated Supabase production migrations, add SUPABASE_DB_URL or SUPABASE_ACCESS_TOKEN + SUPABASE_PROJECT_ID to GitHub repo secrets."
+            echo "auth_mode=none" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Apply Migrations via Direct Database Connection
+        if: steps.creds-check.outputs.auth_mode == 'db_url'
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL || secrets.PROD_SUPABASE_DB_URL }}
+        run: |
+          echo "Applying pending migrations to Supabase via direct connection..."
+          supabase db push --db-url "$DB_URL"
+
+      - name: Apply Migrations via Supabase CLI Link & Project Token
+        if: steps.creds-check.outputs.auth_mode == 'cli_token'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          echo "Linking to Supabase project ${{ secrets.SUPABASE_PROJECT_ID }}..."
+          supabase link --project-ref "$SUPABASE_PROJECT_ID"
+          echo "Pushing migrations..."
+          if [ -n "$SUPABASE_DB_PASSWORD" ]; then
+            supabase db push --password "$SUPABASE_DB_PASSWORD"
+          else
+            supabase db push
+          fi
+
+      - name: Fail If No Credentials Configured
+        if: steps.creds-check.outputs.auth_mode == 'none'
+        run: |
+          echo "::error::Automated migration skipped: No production credentials found. Please add SUPABASE_DB_URL to repository secrets."
+          exit 1

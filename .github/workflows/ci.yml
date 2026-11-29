@@ -51,6 +51,7 @@ jobs:
             migrations:
               - 'supabase/**'
               - '.github/workflows/ci.yml'
+              - '.github/workflows/deploy-migrations.yml'
 
   validate:
     name: Typecheck & Build
