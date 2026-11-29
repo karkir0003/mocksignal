@@ -42,4 +42,4 @@ jobs:
           fi
 
           echo "Applying pending migrations to Supabase production..."
-          supabase db push --db-url "$SUPABASE_DB_URL" --yes
+          supabase db push --db-url "$SUPABASE_DB_URL" --include-all --yes
