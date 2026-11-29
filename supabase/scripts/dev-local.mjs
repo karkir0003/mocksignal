@@ -4,6 +4,9 @@ import { execSync, spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
+const skipSnapshot = process.argv.includes('--no-snapshot') || process.argv.includes('--skip-snapshot');
+const skipReset = process.argv.includes('--skip-reset');
+
 console.log('🔍 Checking local Supabase status...');
 
 let isRunning = false;
@@ -17,14 +20,27 @@ try {
 if (!isRunning) {
   console.log('🚀 Local Supabase is not running. Booting containers & applying snapshot...');
   try {
-    execSync('node --env-file=.env supabase/scripts/clone.mjs', { stdio: 'inherit' });
+    const flag = skipSnapshot ? ' --no-snapshot' : '';
+    execSync(`node --env-file=.env supabase/scripts/clone.mjs${flag}`, { stdio: 'inherit' });
   } catch {
     console.error('\n❌ Could not start local Supabase.');
     console.error('👉 If Docker/Colima is running, check the terminal output above for specific database or seed errors.');
     process.exit(1);
   }
+} else if (!skipReset) {
+  console.log('⚡ Local Supabase is already running. Refreshing snapshot & resetting local DB...');
+  try {
+    if (!skipSnapshot) {
+      execSync('node --env-file=.env supabase/scripts/snapshot.mjs', { stdio: 'inherit' });
+    }
+    execSync('supabase db reset', { stdio: 'inherit' });
+  } catch {
+    console.error('\n❌ Failed to refresh local Supabase from production snapshot.');
+    console.error('👉 Re-run with `--skip-reset` to keep your current local DB state, or `--no-snapshot` to reuse `supabase/seed.sql`.');
+    process.exit(1);
+  }
 } else {
-  console.log('⚡ Local Supabase is already running.');
+  console.log('⚡ Local Supabase is already running (skipping refresh due to --skip-reset).');
 }
 
 // Ensure .env.local is in place and matches active local Supabase

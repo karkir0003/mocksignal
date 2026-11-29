@@ -53,7 +53,7 @@ BEGIN
   INSERT INTO public.profiles (id, email, role)
   VALUES
     (v_admin_id, 'admin@mocksignal.local', 'admin'),
-    (v_interviewer_id, 'interviewer@mocksignal.local', 'interviewer'),
+    (v_interviewer_id, 'interviewer@mocksignal.local', 'admin'), -- TODO: switch to 'interviewer' when prod re-enables the role
     (v_candidate_id, 'candidate@mocksignal.local', 'candidate')
   ON CONFLICT (id) DO UPDATE SET
     role = EXCLUDED.role,
