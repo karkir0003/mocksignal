@@ -1,0 +1,30 @@
+# Documentation Index
+
+Welcome to the MockSignal documentation repository. Technical specifications, design documents, and post-mortems are organized into categorical subdirectories based on their domain:
+
+```
+docs/
+├── feature/   # User-facing features, product milestones, and application capability specs
+├── bugfix/    # Bug analyses, reproduction steps, root-cause investigations, and fixes
+└── devex/     # Developer experience, tooling, CI/CD, staging environments, and automation
+```
+
+---
+
+## 🚀 Features (`docs/feature/`)
+Product capabilities, user-facing flows, and core interview evaluation specifications:
+- [V1_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/feature/V1_SPEC.md) — Initial foundation, scoring rubric definitions, question bank, and scorecard generation.
+- [CANDIDATE_EVALUATION_HISTORY_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/feature/CANDIDATE_EVALUATION_HISTORY_SPEC.md) — Candidate evaluation history portal (`/history`), multi-evaluation tracking, and scorecard navigation.
+- [STRIPE_TIPPING_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/feature/STRIPE_TIPPING_SPEC.md) — Candidate tip-the-interviewer integration via Stripe Checkout.
+
+---
+
+## 🐛 Bug Fixes (`docs/bugfix/`)
+Bug investigations, regressions, and root-cause fix specifications:
+- [MAGIC_LINK_BUG_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/bugfix/MAGIC_LINK_BUG_SPEC.md) — Investigation and fix for Supabase auth magic link redirects, session persistence, and error toast loops.
+
+---
+
+## 🛠️ Developer Experience (`docs/devex/`)
+Local environment tooling, staging environments, CI/CD, and test automation:
+- [STAGING_PREVIEW_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/devex/STAGING_PREVIEW_SPEC.md) — Ephemeral Cloudflare Worker preview deployments with Zero Trust Access and isolated staging database lifecycle.
