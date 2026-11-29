@@ -1,0 +1,45 @@
+name: Deploy Supabase Migrations to Production
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-supabase-migrations-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy-migrations:
+    name: Push Migrations to Supabase Production
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: latest
+
+      - name: Push Migrations to Production Database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL || secrets.PROD_SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Missing SUPABASE_DB_URL secret. Please configure SUPABASE_DB_URL in GitHub repository secrets."
+            exit 1
+          fi
+
+          echo "Applying pending migrations to Supabase production..."
+          supabase db push --db-url "$SUPABASE_DB_URL"
