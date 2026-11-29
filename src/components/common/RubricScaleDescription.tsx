@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useState, useMemo } from 'react';
+import { ChevronDown, MessageSquareQuote } from 'lucide-react';
 import { RubricScaleValue } from '../../types';
 
 interface RubricScaleDescriptionProps {
@@ -69,8 +70,11 @@ export function isValidScaleValue(value: RubricScaleValue | undefined | null): b
 
 /**
  * Beautifully renders a rubric scale item:
- * 1. The behavioral definition description.
- * 2. An explicit, high-contrast example callout if an auditory quote/behavioral example is provided.
+ * 1. Clear, high-contrast, easily readable description (the core rubric criteria standard).
+ * 2. In compact contexts (cards/table cells), "Sounds like" is an expandable helper pill
+ *    so it doesn't crowd out the core standard text, while remaining 1 click away for clarity.
+ * 3. In non-compact contexts (e.g. full scorecard hero or expanded drawer), it renders
+ *    as a crisp, elegant quote callout.
  */
 export function RubricScaleDescription({
   value,
@@ -78,31 +82,72 @@ export function RubricScaleDescription({
   compact = false,
 }: RubricScaleDescriptionProps) {
   const { description, example } = useMemo(() => normalizeRubricScale(value), [value]);
+  const [isExampleOpen, setIsExampleOpen] = useState(false);
 
   if (!description && !example) {
-    return <span className="italic text-slate-400 text-[11px]">No description provided</span>;
+    return <span className="italic text-slate-400 text-xs">No description provided</span>;
   }
 
   return (
-    <div className={`space-y-1.5 ${className}`}>
+    <div className={`space-y-2 text-left w-full ${className}`}>
       {description && (
-        <p className={`text-slate-700 leading-relaxed ${compact ? 'text-[11px] line-clamp-3' : 'text-xs'}`}>
+        <p
+          className={`font-normal text-slate-800 leading-snug tracking-normal selection:bg-blue-100 ${
+            compact ? 'text-xs' : 'text-sm leading-relaxed text-slate-900 font-medium'
+          }`}
+        >
           {description}
         </p>
       )}
 
       {example && (
-        <div
-          className={`rounded-md bg-slate-50 border-l-2 border-blue-500 pl-2 pr-1.5 py-1 text-slate-800 ${
-            compact ? 'text-[11px] leading-snug' : 'text-xs leading-relaxed'
-          }`}
-        >
-          <span className="font-semibold text-blue-700 not-italic mr-1 tracking-tight">
-            Sounds like:
-          </span>
-          <span className="italic text-slate-700">
-            "{example}"
-          </span>
+        <div className="pt-1">
+          {compact ? (
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsExampleOpen((prev) => !prev);
+                }}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold transition border ${
+                  isExampleOpen
+                    ? 'bg-blue-100/80 text-blue-800 border-blue-300'
+                    : 'bg-slate-100/80 text-slate-600 hover:text-blue-700 hover:bg-blue-50 border-slate-200'
+                }`}
+                title="Toggle auditory quote example"
+              >
+                <MessageSquareQuote className="h-3 w-3 text-blue-600 shrink-0" />
+                <span>{isExampleOpen ? 'Hide example' : 'Sounds like...'}</span>
+                <ChevronDown
+                  className={`h-3 w-3 text-slate-400 transition-transform ${
+                    isExampleOpen ? 'rotate-180 text-blue-600' : ''
+                  }`}
+                />
+              </button>
+
+              {isExampleOpen && (
+                <div
+                  className="rounded-lg bg-blue-50/70 border border-blue-200/80 p-2 text-xs leading-relaxed text-slate-800 shadow-2xs animate-in fade-in slide-in-from-top-1 duration-150"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <p className="italic font-serif text-slate-800 text-[11px] leading-snug">
+                    "{example}"
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-lg bg-slate-50 border border-slate-200/80 border-l-3 border-l-blue-600 p-3 space-y-1 text-xs">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-700">
+                <MessageSquareQuote className="h-3.5 w-3.5" />
+                <span>What it sounds like</span>
+              </div>
+              <p className="italic font-serif text-slate-800 text-xs sm:text-[13px] leading-relaxed">
+                "{example}"
+              </p>
+            </div>
+          )}
         </div>
       )}
     </div>
