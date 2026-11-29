@@ -16,6 +16,7 @@ Product capabilities, user-facing flows, and core interview evaluation specifica
 - [V1_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/feature/V1_SPEC.md) — Initial foundation, scoring rubric definitions, question bank, and scorecard generation.
 - [CANDIDATE_EVALUATION_HISTORY_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/feature/CANDIDATE_EVALUATION_HISTORY_SPEC.md) — Candidate evaluation history portal (`/history`), multi-evaluation tracking, and scorecard navigation.
 - [STRIPE_TIPPING_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/feature/STRIPE_TIPPING_SPEC.md) — Candidate tip-the-interviewer integration via Stripe Checkout.
+- [BEHAVIORAL_RUBRIC_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/feature/BEHAVIORAL_RUBRIC_SPEC.md) — Calibrated behavioral interview rubric (BARS 1–5), engineering signal anchors, and question bank onboarding.
 
 ---
 
