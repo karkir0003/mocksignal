@@ -991,7 +991,7 @@ export function GradingFormTab({
                                   },
                                 }));
                               }}
-                              className={`p-4 rounded-xl border text-left flex flex-col justify-between gap-3 transition min-h-[140px] ${
+                              className={`p-4 rounded-xl border text-left flex flex-col justify-start gap-3 transition min-h-[160px] ${
                                 isSelected
                                   ? lvl >= 4
                                     ? 'bg-emerald-50/70 border-emerald-500 shadow-sm ring-2 ring-emerald-500/20'
@@ -1010,7 +1010,7 @@ export function GradingFormTab({
                                         : lvl === 3
                                         ? 'bg-blue-600 text-white'
                                         : 'bg-rose-600 text-white'
-                                      : 'bg-slate-200 text-slate-700'
+                                      : 'bg-slate-200/80 text-slate-700'
                                   }`}
                                 >
                                   {lvl} • {SCALE_LABELS[lvl]}
@@ -1026,7 +1026,7 @@ export function GradingFormTab({
                                 </div>
                               </div>
 
-                              <div className="flex-1 w-full flex flex-col justify-start">
+                              <div className="w-full flex-1">
                                 <RubricScaleDescription
                                   value={desc}
                                   compact

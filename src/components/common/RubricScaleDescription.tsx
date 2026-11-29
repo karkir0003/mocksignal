@@ -69,12 +69,12 @@ export function isValidScaleValue(value: RubricScaleValue | undefined | null): b
 }
 
 /**
- * Beautifully renders a rubric scale item:
- * 1. Clear, high-contrast, easily readable description (the core rubric criteria standard).
+ * Renders a rubric scale item:
+ * 1. Primary criteria description: high contrast, clear readability, natural line height.
  * 2. In compact contexts (cards/table cells), "Sounds like" is an expandable helper pill
- *    so it doesn't crowd out the core standard text, while remaining 1 click away for clarity.
- * 3. In non-compact contexts (e.g. full scorecard hero or expanded drawer), it renders
- *    as a crisp, elegant quote callout.
+ *    that keeps the card clean and uncrowded while providing conversational context on demand.
+ * 3. In non-compact contexts (e.g. scorecard benchmark hero), renders as a distinguished
+ *    citation box.
  */
 export function RubricScaleDescription({
   value,
@@ -92,8 +92,8 @@ export function RubricScaleDescription({
     <div className={`space-y-2 text-left w-full ${className}`}>
       {description && (
         <p
-          className={`font-normal text-slate-800 leading-snug tracking-normal selection:bg-blue-100 ${
-            compact ? 'text-xs' : 'text-sm leading-relaxed text-slate-900 font-medium'
+          className={`text-slate-800 leading-snug font-normal selection:bg-blue-100 ${
+            compact ? 'text-xs' : 'text-sm font-medium text-slate-900 leading-relaxed'
           }`}
         >
           {description}
@@ -101,7 +101,7 @@ export function RubricScaleDescription({
       )}
 
       {example && (
-        <div className="pt-1">
+        <div className="pt-0.5">
           {compact ? (
             <div className="space-y-1.5">
               <button
@@ -110,12 +110,12 @@ export function RubricScaleDescription({
                   e.stopPropagation();
                   setIsExampleOpen((prev) => !prev);
                 }}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold transition border ${
+                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium transition border ${
                   isExampleOpen
-                    ? 'bg-blue-100/80 text-blue-800 border-blue-300'
-                    : 'bg-slate-100/80 text-slate-600 hover:text-blue-700 hover:bg-blue-50 border-slate-200'
+                    ? 'bg-blue-50 text-blue-800 border-blue-200'
+                    : 'bg-slate-50 text-slate-600 hover:text-slate-900 hover:bg-slate-100 border-slate-200'
                 }`}
-                title="Toggle auditory quote example"
+                title="Toggle conversational quote example"
               >
                 <MessageSquareQuote className="h-3 w-3 text-blue-600 shrink-0" />
                 <span>{isExampleOpen ? 'Hide example' : 'Sounds like...'}</span>
@@ -128,17 +128,17 @@ export function RubricScaleDescription({
 
               {isExampleOpen && (
                 <div
-                  className="rounded-lg bg-blue-50/70 border border-blue-200/80 p-2 text-xs leading-relaxed text-slate-800 shadow-2xs animate-in fade-in slide-in-from-top-1 duration-150"
+                  className="rounded-lg bg-slate-50 border border-slate-200/90 border-l-2 border-l-blue-500 p-2.5 text-xs text-slate-800 shadow-2xs animate-in fade-in slide-in-from-top-1 duration-150"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <p className="italic font-serif text-slate-800 text-[11px] leading-snug">
+                  <p className="italic font-serif text-slate-700 text-[11px] leading-relaxed">
                     "{example}"
                   </p>
                 </div>
               )}
             </div>
           ) : (
-            <div className="rounded-lg bg-slate-50 border border-slate-200/80 border-l-3 border-l-blue-600 p-3 space-y-1 text-xs">
+            <div className="rounded-lg bg-slate-50 border border-slate-200/80 border-l-3 border-l-blue-600 p-3.5 space-y-1 text-xs">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-700">
                 <MessageSquareQuote className="h-3.5 w-3.5" />
                 <span>What it sounds like</span>
