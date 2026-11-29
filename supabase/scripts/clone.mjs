@@ -10,20 +10,20 @@ const skipSnapshot = process.argv.includes('--no-snapshot') || process.argv.incl
 // Step 1: Capture latest production data snapshot
 // -------------------------------------------------------------
 if (!skipSnapshot) {
-  console.log('📦 Step 1/3: Attempting to pull latest snapshot from production...');
+  console.log('📦 Step 1/3: Pulling latest schema & data snapshot from production...');
   try {
     execSync('node --env-file=.env supabase/scripts/snapshot.mjs', { stdio: 'inherit' });
   } catch {
-    console.log('\n⚠️  Could not fetch live snapshot (requires `supabase login`).');
-    if (fs.existsSync(path.resolve('supabase/seed.sql'))) {
-      console.log('ℹ️  Proceeding with previously saved local snapshot in `supabase/seed.sql`.');
-    } else {
-      console.log('ℹ️  Proceeding with clean database baseline (no seed file found).');
-      fs.writeFileSync(path.resolve('supabase/seed.sql'), '-- Baseline seed fallback\n', 'utf-8');
-    }
+    console.error('\n❌ Failed to fetch live production snapshot.');
+    console.error('👉 Fix the connection/auth issue above, or re-run with `--no-snapshot` to use the cached `supabase/seed.sql`.');
+    process.exit(1);
   }
 } else {
   console.log('⏭️  Skipping production snapshot (--no-snapshot flag detected).');
+  if (!fs.existsSync(path.resolve('supabase/seed.sql'))) {
+    console.log('ℹ️  No cached seed file found; creating clean database baseline.');
+    fs.writeFileSync(path.resolve('supabase/seed.sql'), '-- Baseline seed fallback\n', 'utf-8');
+  }
 }
 
 // -------------------------------------------------------------
