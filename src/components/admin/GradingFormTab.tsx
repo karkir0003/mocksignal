@@ -37,6 +37,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { SCALE_LABELS } from './RubricStudioTab';
+import { RubricScaleDescription } from '../common/RubricScaleDescription';
 
 interface GradingFormTabProps {
   interviewTypes: InterviewType[];
@@ -972,7 +973,7 @@ export function GradingFormTab({
 
                     {/* 1–5 Radio Card Selector with calibrated descriptions */}
                     <div>
-                      <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+                      <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-3">
                         {[1, 2, 3, 4, 5].map((lvl) => {
                           const isSelected = state.score === lvl;
                           const desc = criterion.scale_descriptions?.[String(lvl)];
@@ -990,7 +991,7 @@ export function GradingFormTab({
                                   },
                                 }));
                               }}
-                              className={`p-3.5 rounded-xl border text-left flex flex-col justify-between gap-2.5 transition ${
+                              className={`p-4 rounded-xl border text-left flex flex-col justify-start gap-3 transition min-h-[160px] ${
                                 isSelected
                                   ? lvl >= 4
                                     ? 'bg-emerald-50/70 border-emerald-500 shadow-sm ring-2 ring-emerald-500/20'
@@ -1009,13 +1010,13 @@ export function GradingFormTab({
                                         : lvl === 3
                                         ? 'bg-blue-600 text-white'
                                         : 'bg-rose-600 text-white'
-                                      : 'bg-slate-200 text-slate-700'
+                                      : 'bg-slate-200/80 text-slate-700'
                                   }`}
                                 >
                                   {lvl} • {SCALE_LABELS[lvl]}
                                 </span>
                                 <div
-                                  className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                                  className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
                                     isSelected
                                       ? 'border-blue-600 bg-blue-600 text-white'
                                       : 'border-slate-300 bg-white'
@@ -1025,9 +1026,12 @@ export function GradingFormTab({
                                 </div>
                               </div>
 
-                              <p className="text-[11px] leading-relaxed text-slate-600 line-clamp-4">
-                                {desc || <span className="italic text-slate-400">No description provided</span>}
-                              </p>
+                              <div className="w-full flex-1">
+                                <RubricScaleDescription
+                                  value={desc}
+                                  compact
+                                />
+                              </div>
                             </button>
                           );
                         })}
@@ -1207,11 +1211,80 @@ export function GradingFormTab({
                             <button
                               type="button"
                               onClick={() => toggleCommentBox(criterion.criterion_key)}
-                              className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-blue-600"
+                              className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 hover:text-blue-600 transition"
                             >
                               <MessageSquare className="h-3 w-3" />
                               <span>{isOpen ? 'Close note' : 'Add note'}</span>
+                              {state.justification && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-blue-600 inline-block" />
+                              )}
+                              <ChevronDown className={`h-3 w-3 text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-blue-600' : ''}`} />
                             </button>
+
+                            {isOpen && (
+                              <div className="mt-3 p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-2 animate-in fade-in duration-150">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                    Axis Note
+                                  </span>
+                                  <div className="flex items-center gap-1 text-[10px]">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setCriteriaState((prev) => ({
+                                          ...prev,
+                                          [criterion.criterion_key]: { ...state, preview: false },
+                                        }))
+                                      }
+                                      className={`font-semibold transition ${
+                                        !state.preview ? 'text-blue-600' : 'text-slate-400'
+                                      }`}
+                                    >
+                                      Edit
+                                    </button>
+                                    <span className="text-slate-300">|</span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setCriteriaState((prev) => ({
+                                          ...prev,
+                                          [criterion.criterion_key]: { ...state, preview: true },
+                                        }))
+                                      }
+                                      className={`font-semibold transition ${
+                                        state.preview ? 'text-blue-600' : 'text-slate-400'
+                                      }`}
+                                    >
+                                      Preview
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {!state.preview ? (
+                                  <textarea
+                                    rows={3}
+                                    value={state.justification}
+                                    onChange={(e) =>
+                                      setCriteriaState((prev) => ({
+                                        ...prev,
+                                        [criterion.criterion_key]: {
+                                          ...state,
+                                          justification: e.target.value,
+                                        },
+                                      }))
+                                    }
+                                    placeholder="Notes on candidate code, approach, or behavior..."
+                                    className="block w-full p-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-600 leading-snug font-mono bg-slate-50/50"
+                                  />
+                                ) : (
+                                  <div className="p-2 rounded-lg border border-slate-100 bg-slate-50 text-[11px] min-h-[50px]">
+                                    <FeedbackMarkdown
+                                      content={state.justification || '_No notes written yet._'}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </td>
 
                           {[1, 2, 3, 4, 5].map((lvl) => {
@@ -1266,13 +1339,10 @@ export function GradingFormTab({
                                     />
                                   )}
                                 </div>
-                                <p
-                                  className={`text-[11px] leading-relaxed ${
-                                    tableExpandedText ? '' : 'line-clamp-3'
-                                  }`}
-                                >
-                                  {desc || <span className="italic text-slate-400">No definition</span>}
-                                </p>
+                                <RubricScaleDescription
+                                  value={desc}
+                                  compact={!tableExpandedText}
+                                />
                               </td>
                             );
                           })}

@@ -24,12 +24,21 @@ export interface InterviewType {
   is_active: boolean;
 }
 
+export type RubricScaleValue =
+  | string
+  | {
+      description: string;
+      example?: string;
+    };
+
+export type RubricScaleDescriptions = Record<string, RubricScaleValue>;
+
 export interface RubricCriterion {
   id: string;
   interview_type_id: string;
   criterion_key: string;
   label: string;
-  scale_descriptions: Record<string, string>;
+  scale_descriptions: RubricScaleDescriptions;
   display_order: number;
   is_active: boolean;
 }
@@ -94,7 +103,7 @@ export interface EvaluationFormCriterionState {
   score: number;
   justification: string;
   display_order: number;
-  scale_descriptions: Record<string, string>;
+  scale_descriptions: RubricScaleDescriptions;
 }
 
 export interface EvaluationFormData {
