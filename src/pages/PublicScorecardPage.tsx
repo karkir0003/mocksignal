@@ -258,7 +258,7 @@ export function PublicScorecardPage() {
               <div>
                 <p className="text-sm font-semibold">Done multiple mock interviews?</p>
                 <p className="text-xs text-blue-200 mt-0.5">
-                  Sign in with your email to unlock your full historical score progression and longitudinal trends.
+                  Sign in with your email to unlock your full historical scorecards and see your progression!
                 </p>
               </div>
             </div>
