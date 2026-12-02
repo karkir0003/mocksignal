@@ -1,24 +1,21 @@
 name: Deploy Supabase Migrations to Production
 
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git commit SHA or ref to checkout when deploying migrations'
+        required: false
+        type: string
   workflow_dispatch:
-
-concurrency:
-  group: deploy-supabase-migrations-prod
-  cancel-in-progress: false
 
 jobs:
   deploy-migrations:
     name: Push Migrations to Supabase Production
-    if: >
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-supabase-migrations-prod
+      cancel-in-progress: false
     permissions:
       actions: read
       contents: read
@@ -26,6 +23,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v3
