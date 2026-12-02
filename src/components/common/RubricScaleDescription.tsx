@@ -25,8 +25,11 @@ export function normalizeRubricScale(value: RubricScaleValue | undefined | null)
   // Case 1: Structured Object { description, example }
   if (typeof value === 'object') {
     const description = (value.description || '').trim();
-    const example = value.example ? value.example.trim() : null;
-    return { description, example };
+    const rawExample = value.example ? value.example.trim() : '';
+    const example = rawExample
+      ? rawExample.replace(/^["“]([^"”]+)["”]$/s, '$1').trim()
+      : null;
+    return { description, example: example || null };
   }
 
   // Case 2: Legacy or Plain String
