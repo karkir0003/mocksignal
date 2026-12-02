@@ -76,6 +76,7 @@ This document provides instructions, architectural boundaries, security policies
   - `candidate@mocksignal.local`: Pre-seeded with 2 graded mock interview scorecards (Splitwise & LRU Cache) viewable at `/history`.
 - **1-Click Dev Quick-Login**: In development mode, `/login` displays the `<DevQuickLogin />` panel with 1-click authentication buttons for all three roles.
 - **Replay from Scratch**: `yarn db:reset` wipes the local database and replays all migrations in `supabase/migrations/` followed by snapshot and dev seeds in chronological order.
+- **Testing Data Migrations Locally**: Follow [docs/devex/LOCAL_SUPABASE_MIGRATION_TESTING.md](docs/devex/LOCAL_SUPABASE_MIGRATION_TESTING.md) when testing migrations that mutate `public.*` data (`supabase/seed.sql` replays after migrations during reset, so re-apply the migration over Docker Postgres and launch with `yarn dev:local --skip-reset`).
 - **Snapshot Production**: `yarn db:snapshot` extracts a data-only snapshot of public tables into `supabase/seed.sql` using `.env` credentials dynamically.
 - **Local Tooling Endpoints**:
   - **Web App**: `http://localhost:5173`
