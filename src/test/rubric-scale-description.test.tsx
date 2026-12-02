@@ -13,6 +13,20 @@ describe('RubricScaleDescription normalization & validation', () => {
     expect(isValidScaleValue(input)).toBe(true);
   });
 
+  it('strips redundant outer quotes from structured object examples without altering mixed quotes', () => {
+    const wrapped = normalizeRubricScale({
+      description: 'Built a working brute-force solution.',
+      example: '"I can do this in O(n^2) with nested loops."',
+    });
+    expect(wrapped.example).toBe('I can do this in O(n^2) with nested loops.');
+
+    const mixed = normalizeRubricScale({
+      description: 'Guessed Big-O inaccurately.',
+      example: '"It has two loops so maybe O(n)?" or cannot explain stack space.',
+    });
+    expect(mixed.example).toBe('"It has two loops so maybe O(n)?" or cannot explain stack space.');
+  });
+
   it('handles legacy plain string descriptions without examples', () => {
     const input = 'Meets bar — reaches optimal or near-optimal approach with minor nudges; handles main cases';
     const parsed = normalizeRubricScale(input);
