@@ -17,7 +17,6 @@ jobs:
       group: deploy-supabase-migrations-prod
       cancel-in-progress: false
     permissions:
-      actions: read
       contents: read
 
     steps:
