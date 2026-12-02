@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { PublicScorecardPage } from '../pages/PublicScorecardPage';
+import { PublicScorecardPage, resolveTrackCriteriaMap } from '../pages/PublicScorecardPage';
 import { ToastProvider } from '../components/common/Toast';
 import * as AuthModule from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -156,5 +156,127 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
 
     // Verify "Achieved" pill is shown for Level 4
     expect(screen.getByText('Achieved')).toBeDefined();
+  });
+
+  it('resolves track-specific rubric criteria and updated labels without cross-track overwrites', async () => {
+    const interviewTypes = [
+      { id: 'type-dsa', slug: 'dsa', name: 'DSA / LeetCode', display_order: 1, is_active: true },
+      { id: 'type-lld', slug: 'lld', name: 'LLD Coding', display_order: 2, is_active: true },
+    ];
+
+    // Simulate PostgreSQL returning updated DSA rows *before* older LLD rows sharing the same criterion_key
+    const multiTrackCriteria = [
+      {
+        id: 'dsa-opt',
+        interview_type_id: 'type-dsa',
+        criterion_key: 'optimality',
+        label: 'Optimality of solution',
+        display_order: 1,
+        is_active: true,
+        scale_descriptions: {
+          '4': {
+            description: 'Independently derived the optimal algorithm and handled key edge cases.',
+            example: 'Brute force is O(n^2), so let us use a hash map for O(n).',
+          },
+        },
+      },
+      {
+        id: 'lld-opt',
+        interview_type_id: 'type-lld',
+        criterion_key: 'optimality',
+        label: 'Optimality of solution',
+        display_order: 1,
+        is_active: true,
+        scale_descriptions: {
+          '4': 'LEGACY LLD STRING: should never overwrite DSA scorecard verbiage',
+        },
+      },
+    ];
+
+    vi.spyOn(supabase, 'rpc').mockResolvedValue({
+      data: {
+        ...mockScorecardData,
+        interview_type_name: 'DSA / LeetCode',
+        scores: [
+          {
+            criterion_key: 'optimality',
+            criterion_label: 'Old DSA Optimality Label',
+            score: 4,
+            justification: 'Clean hash map solution.',
+          },
+        ],
+      },
+      error: null,
+    } as any);
+
+    vi.spyOn(supabase, 'from').mockImplementation(((table: string) => ({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockResolvedValue({
+          data: table === 'interview_types' ? interviewTypes : multiTrackCriteria,
+          error: null,
+        }),
+      }),
+    })) as any);
+
+    render(
+      <MemoryRouter initialEntries={['/r/dsa-token']}>
+        <ToastProvider>
+          <Routes>
+            <Route path="/r/:token" element={<PublicScorecardPage />} />
+          </Routes>
+        </ToastProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Alex Chen's Evaluation")).toBeDefined();
+    });
+
+    // Must render updated DSA structured description & example, NOT legacy LLD string
+    expect(
+      screen.getByText('Independently derived the optimal algorithm and handled key edge cases.')
+    ).toBeDefined();
+    expect(
+      screen.getByText('"Brute force is O(n^2), so let us use a hash map for O(n)."')
+    ).toBeDefined();
+    expect(
+      screen.queryByText('LEGACY LLD STRING: should never overwrite DSA scorecard verbiage')
+    ).toBeNull();
+  });
+
+  it('uses updated rubric labels and omits unrelated track criteria for legacy behavioral axes', () => {
+    const interviewTypes = [
+      { id: 'type-dsa', slug: 'dsa', name: 'DSA / LeetCode', display_order: 1, is_active: true },
+      { id: 'type-beh', slug: 'behavioral', name: 'Behavioral', display_order: 5, is_active: true },
+    ];
+    const criteria = [
+      {
+        id: 'dsa-comm',
+        interview_type_id: 'type-dsa',
+        criterion_key: 'communication',
+        label: 'Clear Communication',
+        display_order: 2,
+        is_active: true,
+        scale_descriptions: { '3': 'DSA communication scale' },
+      },
+      {
+        id: 'beh-star',
+        interview_type_id: 'type-beh',
+        criterion_key: 'star_clarity',
+        label: 'Structured Communication & Signal (STAR)',
+        display_order: 1,
+        is_active: true,
+        scale_descriptions: {
+          '3': { description: 'Updated STAR level 3', example: 'Checkout was timing out under load.' },
+        },
+      },
+    ];
+
+    const resolved = resolveTrackCriteriaMap(criteria as any, interviewTypes, {
+      interview_type_name: 'Behavioral',
+    });
+
+    expect(resolved.star_clarity?.label).toBe('Structured Communication & Signal (STAR)');
+    expect(resolved.communication).toBeUndefined();
   });
 });

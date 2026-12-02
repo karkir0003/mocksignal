@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { PublicScorecard, RubricCriterion } from '../types';
+import { InterviewType, PublicScorecard, RubricCriterion } from '../types';
 import { FeedbackMarkdown } from '../components/common/FeedbackMarkdown';
 import { RubricScaleDescription } from '../components/common/RubricScaleDescription';
 import { HireabilityBadge, ScoreBadge, ScoreProgressBar } from '../components/common/Badges';
@@ -45,7 +45,42 @@ const CRITERION_EXPLANATIONS: Record<string, string> = {
   star_clarity: 'Evaluates narrative structure (Situation, Task, Action, Result), conciseness, and quantified impact.',
   ownership: 'Evaluates proactive agency, driving resolution under ambiguity, unblocking dependencies, and end-to-end impact.',
   collaboration: 'Evaluates navigating disagreement, building consensus with empathy and data, and elevating team peers.',
+  ambiguity: 'Evaluates sound judgement under incomplete information, navigating shifting priorities, and continuous growth.',
 };
+
+/**
+ * Resolves the active rubric criteria map scoped to the scorecard's interview track.
+ * Multiple tracks share criterion keys (e.g. `optimality`, `communication`, `complexity`,
+ * `product_system`), so we must filter by `interview_type_id` rather than letting later
+ * rows from other tracks overwrite the evaluated track's updated verbiage.
+ */
+export function resolveTrackCriteriaMap(
+  criteria: RubricCriterion[],
+  interviewTypes: InterviewType[],
+  scorecard: Pick<PublicScorecard, 'interview_type_id' | 'interview_type_name'>
+): Record<string, RubricCriterion> {
+  const normalizedTrackName = scorecard.interview_type_name?.trim().toLowerCase();
+  const matchedType =
+    (scorecard.interview_type_id
+      ? interviewTypes.find((t) => t.id === scorecard.interview_type_id)
+      : undefined) ||
+    (normalizedTrackName
+      ? interviewTypes.find(
+          (t) => typeof t.name === 'string' && t.name.trim().toLowerCase() === normalizedTrackName
+        )
+      : undefined);
+
+  const resolvedTypeId = scorecard.interview_type_id || matchedType?.id;
+  const scopedCriteria = resolvedTypeId
+    ? criteria.filter((c) => c.interview_type_id === resolvedTypeId)
+    : criteria;
+
+  const map: Record<string, RubricCriterion> = {};
+  for (const c of scopedCriteria) {
+    map[c.criterion_key] = c;
+  }
+  return map;
+}
 
 export function PublicScorecardPage() {
   const { token } = useParams<{ token: string }>();
@@ -116,18 +151,11 @@ export function PublicScorecardPage() {
         setIsLoading(true);
         setError(null);
 
-        const [{ data, error: rpcError }, criteriaRes] = await Promise.all([
+        const [{ data, error: rpcError }, criteriaRes, typesRes] = await Promise.all([
           supabase.rpc('get_evaluation_by_token', { p_token: token }),
           supabase.from('rubric_criteria').select('*').eq('is_active', true),
+          supabase.from('interview_types').select('*').eq('is_active', true),
         ]);
-
-        if (criteriaRes.data) {
-          const map: Record<string, RubricCriterion> = {};
-          for (const c of criteriaRes.data as RubricCriterion[]) {
-            map[c.criterion_key] = c;
-          }
-          setCriteriaMap(map);
-        }
 
         if (rpcError) {
           console.error('RPC Error:', rpcError);
@@ -136,6 +164,9 @@ export function PublicScorecardPage() {
           setError('Evaluation scorecard not found');
         } else {
           const cardData = data as unknown as PublicScorecard;
+          const criteriaList = (criteriaRes.data as RubricCriterion[]) || [];
+          const typesList = (typesRes.data as InterviewType[]) || [];
+          setCriteriaMap(resolveTrackCriteriaMap(criteriaList, typesList, cardData));
           setScorecard(cardData);
           if (cardData.candidate_name) {
             document.title = `${cardData.candidate_name}'s Scorecard — MockSignal`;
@@ -374,7 +405,7 @@ export function PublicScorecardPage() {
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-3.5 border-b border-slate-100">
                   <div className="space-y-1">
                     <h3 className="text-base font-bold text-slate-900">
-                      {scoreItem.criterion_label}
+                      {criterion?.label || scoreItem.criterion_label}
                     </h3>
                     {axisSummary && (
                       <p className="text-xs text-slate-500 leading-relaxed max-w-2xl">
