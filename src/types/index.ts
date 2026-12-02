@@ -84,6 +84,7 @@ export interface PublicScorecardScore {
 export interface PublicScorecard {
   id: string;
   candidate_name: string;
+  interview_type_id?: string;
   interview_type_name: string;
   question_title: string;
   hireability: HireabilityVerdict;
