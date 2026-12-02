@@ -13,12 +13,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Build & Deploy to Cloudflare
+  apply-migrations:
+    name: Apply Supabase Migrations to Production
     if: >
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.conclusion == 'success')
+    uses: ./.github/workflows/deploy-migrations.yml
+    with:
+      ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+    secrets: inherit
+
+  deploy:
+    name: Build & Deploy to Cloudflare
+    needs: [apply-migrations]
+    if: >
+      needs.apply-migrations.result == 'success' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
     permissions:
       actions: read

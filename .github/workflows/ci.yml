@@ -119,4 +119,10 @@ jobs:
         run: supabase db reset
 
       - name: Verify Row Level Security (RLS) & Access Control
-        run: docker exec -i $(docker ps -q -f name=supabase_db_) psql -U postgres -d postgres -f - < supabase/tests/rls_security.sql
+        run: |
+          DB_CID=$(docker ps -q -f name=supabase_db_)
+          if [ -z "$DB_CID" ]; then
+            echo "::error::Could not find running supabase_db_ Docker container."
+            exit 1
+          fi
+          docker exec -i "$DB_CID" psql -v ON_ERROR_STOP=1 -U postgres -d postgres -f - < supabase/tests/rls_security.sql
