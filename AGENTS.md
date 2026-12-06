@@ -189,6 +189,7 @@ If ANY step fails, fix the underlying issue immediately before asking the user f
 
 ## 8. Git & Operational Notes
 
+- **Sync & Prune Merged Branches Before Starting**: Before starting new work or creating a feature branch, run `yarn git:prune` ([scripts/prune-branches.sh](scripts/prune-branches.sh), supports `--dry-run`) outside the sandbox (`BypassSandbox: true`) to sync `main` and safely delete already-merged (including squash-merged) local and remote branches.
 - **Lockfile Errors in Sandbox**: If `git` operations fail with `fatal: Unable to create .git/index.lock: Operation not permitted`, run git commands outside the sandbox with `BypassSandbox: true`.
 - **Conventional Commits**: Format commit messages following the Conventional Commits specification:
   - `feat(...)`: New user-facing or backend features.
