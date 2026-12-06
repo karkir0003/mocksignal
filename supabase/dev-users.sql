@@ -116,9 +116,7 @@ BEGIN
     overall_feedback = EXCLUDED.overall_feedback;
 
   -- 7. Pre-seed Rubric Scores for LLD Evaluation
-  DELETE FROM public.evaluation_scores WHERE evaluation_id IN (v_eval_lld_id, v_eval_dsa_id);
-
-  INSERT INTO public.evaluation_scores (
+INSERT INTO public.evaluation_scores (
     evaluation_id, criterion_key, criterion_label, score, justification, display_order
   )
   SELECT 
@@ -126,17 +124,18 @@ BEGIN
     rc.criterion_key,
     rc.label,
     CASE rc.criterion_key
-      WHEN 'optimality' THEN 4
-      WHEN 'communication' THEN 5
-      WHEN 'ds_language' THEN 4
-      WHEN 'complexity' THEN 4
-      WHEN 'product_system' THEN 4
+      WHEN 'domain_modeling' THEN 4
+      WHEN 'requirements_communication' THEN 5
+      WHEN 'code_quality' THEN 4
+      WHEN 'extensibility' THEN 4
+      WHEN 'reliability_concurrency' THEN 4
       ELSE 4
     END,
     'Solid execution across LLD design dimensions with high code readability.',
     rc.display_order
   FROM public.rubric_criteria rc
-  WHERE rc.interview_type_id = v_lld_track_id;
+  WHERE rc.interview_type_id = v_lld_track_id
+    AND rc.is_active = true;
 
   -- 8. Pre-seed Rubric Scores for DSA Evaluation
   INSERT INTO public.evaluation_scores (
