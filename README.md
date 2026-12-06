@@ -90,7 +90,7 @@ Contributors with repository write access can spin up an isolated live preview (
 | `yarn db:clone` | Refreshes the local Supabase container and database without starting Vite. |
 | `yarn db:stop` | Stops local Supabase Docker containers. |
 | `yarn db:types` | Regenerates TypeScript definitions from the local schema into `src/types/database.types.ts`. |
-| `yarn git:prune` | Syncs `main` and deletes local & remote branches merged (including squash-merges) into `main`. Supports `--dry-run` and `--local-only`. |
+| `yarn git:prune` | Syncs `main` and deletes local & remote branches merged (including squash-merges) into `main`. Supports `--dry-run`. |
 
 ---
 

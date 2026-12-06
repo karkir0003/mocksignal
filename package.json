@@ -23,7 +23,7 @@
     "db:snapshot": "node --env-file=.env supabase/scripts/snapshot.mjs",
     "db:clone": "node --env-file=.env supabase/scripts/clone.mjs",
     "db:types": "supabase gen types typescript --local > src/types/database.types.ts",
-    "git:prune": "node scripts/prune-branches.mjs"
+    "git:prune": "bash scripts/prune-branches.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.48.1",
