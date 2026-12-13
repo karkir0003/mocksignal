@@ -13,6 +13,18 @@ Several frontend Supabase queries over-fetched data visible in the browser Netwo
 
 ---
 
+## Security Rationale: Controlling Exposed Data
+
+Applying the **principle of least privilege / data minimization** at the query layer prevents unintended data exposure across the browser Network Tab, client state, logs, and browser extensions:
+
+1. **Preventing silent PII & sensitive-field leaks on schema growth:** Wildcard (`select('*')`) and bare `.select()` queries automatically return every newly added column in future migrations (such as internal notes, grader IDs, tokens, or audit metadata) to the browser before the UI even references them. Explicit column lists ensure new columns remain unexposed unless intentionally opted in.
+2. **Minimizing blast radius in shared/inspected browser sessions:** On `/admin`, omitting `overall_feedback`, `evaluation_scores`, `candidate_id`, and `candidates.id/created_at` from the recent-sessions feed keeps candidate feedback narratives and detailed scores out of DOM memory, React DevTools, and Network Tab captures unless a user explicitly opens that scorecard.
+3. **Preventing bulk directory harvesting via unbounded queries:** Bounding `/history` staff queries to `STAFF_SESSIONS_PAGE_SIZE` (`100`) prevents a single page load from dumping the entire historical candidate directory (`candidates (id, full_name, email)`) and all past sessions in one response.
+4. **Minimizing surface area on public routes (`/r/:token`):** Scoping `rubric_criteria` to the evaluated track avoids exposing unrelated internal track configurations on unauthenticated scorecard loads.
+5. **Defense-in-depth alongside RLS (not a replacement for it):** Frontend column projections and `.eq()` / `.limit()` filters control what the app requests and holds in memory, but a motivated actor with the public Supabase anon key can still query PostgREST directly. Server-side enforcement remains handled by Postgres RLS and Edge API authorization (tracked separately in [Issue #54](https://github.com/karkir0003/mocksignal/issues/54), [Issue #55](https://github.com/karkir0003/mocksignal/issues/55), and [Issue #57](https://github.com/karkir0003/mocksignal/issues/57), and future per-interviewer ownership in [Issue #11](https://github.com/karkir0003/mocksignal/issues/11)).
+
+---
+
 ## Specification & Changes
 
 ### 1. Explicit Column Projections Everywhere
