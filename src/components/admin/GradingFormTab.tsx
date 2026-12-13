@@ -5,7 +5,7 @@ import {
   RubricCriterion,
   Question,
   HireabilityVerdict,
-  EvaluationWithScores,
+  AdminPastEvaluation,
 } from '../../types';
 import { useToast } from '../common/Toast';
 import { FeedbackMarkdown } from '../common/FeedbackMarkdown';
@@ -43,7 +43,7 @@ interface GradingFormTabProps {
   interviewTypes: InterviewType[];
   allCriteria: RubricCriterion[];
   allQuestions: Question[];
-  pastEvaluations: EvaluationWithScores[];
+  pastEvaluations: AdminPastEvaluation[];
   setAllQuestions: React.Dispatch<React.SetStateAction<Question[]>>;
   onEvaluationPublished: () => void;
   copyPastLink: (token: string, id: string, trackName?: string) => void;
@@ -257,7 +257,7 @@ export function GradingFormTab({
           },
           { onConflict: 'email' }
         )
-        .select()
+        .select('id')
         .single();
 
       if (candidateError || !candidateData) {
@@ -273,7 +273,7 @@ export function GradingFormTab({
             title: customQuestionTitle.trim(),
             is_active: true,
           })
-          .select()
+          .select('id, interview_type_id, title, is_active')
           .single();
 
         if (!newQError && newQData) {
@@ -295,7 +295,7 @@ export function GradingFormTab({
           overall_feedback: overallFeedback.trim(),
           interviewed_at: interviewDate,
         })
-        .select()
+        .select('id, public_token')
         .single();
 
       if (evalError || !evalData) {
@@ -408,7 +408,7 @@ export function GradingFormTab({
     }
   };
 
-  const handleResendEmail = async (ev: EvaluationWithScores) => {
+  const handleResendEmail = async (ev: AdminPastEvaluation) => {
     const candidateEmail = ev.candidates?.email;
     const candidateName = ev.candidates?.full_name || 'Candidate';
 

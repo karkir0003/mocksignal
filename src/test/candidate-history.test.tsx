@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { CandidateHistoryPage } from '../pages/CandidateHistoryPage';
+import { CandidateHistoryPage, STAFF_SESSIONS_PAGE_SIZE } from '../pages/CandidateHistoryPage';
 import * as AuthModule from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { EvaluationWithScores } from '../types';
@@ -108,11 +108,16 @@ const sampleEvaluations: EvaluationWithScores[] = [
 ];
 
 function mockSupabaseEvaluations(rows: EvaluationWithScores[]) {
-  const secondOrder = vi.fn().mockResolvedValue({ data: rows, error: null });
+  const limit = vi.fn((n: number) => Promise.resolve({ data: rows.slice(0, n), error: null }));
+  const secondOrder = vi.fn().mockReturnValue({
+    limit,
+    then: (resolve: (val: { data: EvaluationWithScores[]; error: null }) => void) =>
+      resolve({ data: rows, error: null }),
+  });
   const firstOrder = vi.fn().mockReturnValue({ order: secondOrder });
   const select = vi.fn().mockReturnValue({ order: firstOrder });
   vi.spyOn(supabase, 'from').mockReturnValue({ select } as any);
-  return { select };
+  return { select, limit };
 }
 
 function mockAuth(role: 'admin' | 'interviewer' | 'candidate', email: string) {
@@ -142,7 +147,7 @@ describe('CandidateHistoryPage', () => {
   it('renders personal stats and searchable sessions table for candidate users without candidate filter controls', async () => {
     mockAuth('candidate', 'alex@example.com');
     const alexOnly = sampleEvaluations.filter((e) => e.candidate_id === 'cand-alex');
-    const { select } = mockSupabaseEvaluations(alexOnly);
+    const { select, limit } = mockSupabaseEvaluations(alexOnly);
 
     render(
       <MemoryRouter initialEntries={['/history']}>
@@ -162,6 +167,7 @@ describe('CandidateHistoryPage', () => {
     expect(selectArg).not.toContain('justification');
     expect(selectArg).not.toContain('overall_feedback');
     expect(selectArg).not.toContain('*');
+    expect(limit).not.toHaveBeenCalled();
 
     // Candidate stats & searchable table visible; staff candidate dropdown absent
     expect(screen.queryByLabelText('Filter by candidate')).toBeNull();
@@ -182,7 +188,7 @@ describe('CandidateHistoryPage', () => {
 
   it('hides cross-candidate summary stats in staff unfiltered view and supports search', async () => {
     mockAuth('admin', 'admin@mocksignal.local');
-    const { select } = mockSupabaseEvaluations(sampleEvaluations);
+    const { select, limit } = mockSupabaseEvaluations(sampleEvaluations);
 
     render(
       <MemoryRouter initialEntries={['/history']}>
@@ -202,6 +208,7 @@ describe('CandidateHistoryPage', () => {
     expect(selectArg).not.toContain('justification');
     expect(selectArg).not.toContain('overall_feedback');
     expect(selectArg).not.toContain('*');
+    expect(limit).toHaveBeenCalledWith(STAFF_SESSIONS_PAGE_SIZE + 1);
 
     // No cross-candidate stats when unfiltered
     expect(screen.queryByText('Overall Average Score')).toBeNull();
@@ -299,5 +306,38 @@ describe('CandidateHistoryPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Splitwise')).toBeDefined();
     });
+  });
+
+  it('paginates staff session history with a bounded limit and loads older sessions on demand', async () => {
+    mockAuth('admin', 'admin@mocksignal.local');
+    const manyEvaluations = Array.from({ length: STAFF_SESSIONS_PAGE_SIZE + 2 }, (_, idx) => ({
+      ...sampleEvaluations[0],
+      id: `eval-page-${idx}`,
+      public_token: `token-page-${idx}`,
+      question_title: `Question ${idx}`,
+    }));
+    const { limit } = mockSupabaseEvaluations(manyEvaluations);
+
+    render(
+      <MemoryRouter initialEntries={['/history']}>
+        <Routes>
+          <Route path="/history" element={<CandidateHistoryPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(`Mock Interview Sessions (${STAFF_SESSIONS_PAGE_SIZE})`)).toBeDefined();
+    });
+
+    expect(limit).toHaveBeenCalledWith(STAFF_SESSIONS_PAGE_SIZE + 1);
+    const loadMoreBtn = screen.getByRole('button', { name: /load older sessions/i });
+    fireEvent.click(loadMoreBtn);
+
+    await waitFor(() => {
+      expect(limit).toHaveBeenCalledWith(STAFF_SESSIONS_PAGE_SIZE * 2 + 1);
+      expect(screen.getByText(`Mock Interview Sessions (${STAFF_SESSIONS_PAGE_SIZE + 2})`)).toBeDefined();
+    });
+    expect(screen.queryByRole('button', { name: /load older sessions/i })).toBeNull();
   });
 });

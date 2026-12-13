@@ -98,6 +98,16 @@ export interface EvaluationWithScores extends Evaluation {
   candidates?: Candidate;
 }
 
+export interface AdminPastEvaluation {
+  id: string;
+  public_token: string;
+  interview_type_name: string;
+  question_title: string;
+  hireability: HireabilityVerdict;
+  interviewed_at: string;
+  candidates?: Pick<Candidate, 'full_name' | 'email'> | null;
+}
+
 export interface EvaluationFormCriterionState {
   criterion_key: string;
   criterion_label: string;

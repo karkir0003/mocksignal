@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -14,13 +14,19 @@ import {
 } from '../lib/candidateStats';
 import { Inbox, Loader2, Users } from 'lucide-react';
 
+export const STAFF_SESSIONS_PAGE_SIZE = 100;
+
 export function CandidateHistoryPage() {
   const { user, canGrade } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [evaluations, setEvaluations] = useState<HistoryEvaluation[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  const [staffLimit, setStaffLimit] = useState<number>(STAFF_SESSIONS_PAGE_SIZE);
+  const [hasMoreSessions, setHasMoreSessions] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const hasLoadedOnceRef = useRef(false);
 
   const selectedCandidateId = canGrade ? searchParams.get('candidate') : null;
 
@@ -38,7 +44,11 @@ export function CandidateHistoryPage() {
       }
 
       try {
-        setIsLoading(true);
+        if (!hasLoadedOnceRef.current) {
+          setIsLoading(true);
+        } else {
+          setIsLoadingMore(true);
+        }
         setError(null);
 
         const baseSelect = `
@@ -56,29 +66,42 @@ export function CandidateHistoryPage() {
           ? `${baseSelect}, candidates (id, full_name, email)`
           : baseSelect;
 
-        // RLS filters candidate rows to the signed-in user's email; staff see all sessions.
-        const { data, error: fetchError } = await supabase
+        // RLS filters candidate rows to the signed-in user's email; staff queries are bounded by staffLimit.
+        const baseQuery = supabase
           .from('evaluations')
           .select(selectFields)
           .order('interviewed_at', { ascending: false })
           .order('created_at', { ascending: false });
 
+        const { data, error: fetchError } = canGrade
+          ? await baseQuery.limit(staffLimit + 1)
+          : await baseQuery;
+
         if (fetchError) {
           throw fetchError;
         }
 
-        setEvaluations((data as unknown as HistoryEvaluation[]) || []);
+        const rows = (data as unknown as HistoryEvaluation[]) || [];
+        if (canGrade) {
+          setHasMoreSessions(rows.length > staffLimit);
+          setEvaluations(rows.slice(0, staffLimit));
+        } else {
+          setHasMoreSessions(false);
+          setEvaluations(rows);
+        }
+        hasLoadedOnceRef.current = true;
       } catch (err: unknown) {
         const e = err as Error;
         console.error('Failed to load evaluations:', e);
         setError(e.message || 'Unable to retrieve evaluations');
       } finally {
         setIsLoading(false);
+        setIsLoadingMore(false);
       }
     };
 
     fetchEvaluations();
-  }, [user, canGrade]);
+  }, [user, canGrade, staffLimit]);
 
   const candidateOptions = useMemo(
     () => (canGrade ? extractUniqueCandidates(evaluations) : []),
@@ -251,6 +274,20 @@ export function CandidateHistoryPage() {
                   if (selectedCandidateId) handleClearCandidateFilter();
                 }}
               />
+
+              {canGrade && hasMoreSessions && (
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    disabled={isLoadingMore}
+                    onClick={() => setStaffLimit((prev) => prev + STAFF_SESSIONS_PAGE_SIZE)}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition shadow-sm disabled:opacity-50"
+                  >
+                    {isLoadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />}
+                    <span>{isLoadingMore ? 'Loading older sessions...' : 'Load Older Sessions'}</span>
+                  </button>
+                </div>
+              )}
             </>
           )}
         </>

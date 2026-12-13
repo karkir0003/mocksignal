@@ -5,7 +5,7 @@ import {
   InterviewType,
   RubricCriterion,
   Question,
-  EvaluationWithScores,
+  AdminPastEvaluation,
 } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/common/Toast';
@@ -36,7 +36,7 @@ export function AdminDashboardPage() {
   const [interviewTypes, setInterviewTypes] = useState<InterviewType[]>([]);
   const [allCriteria, setAllCriteria] = useState<RubricCriterion[]>([]);
   const [allQuestions, setAllQuestions] = useState<Question[]>([]);
-  const [pastEvaluations, setPastEvaluations] = useState<EvaluationWithScores[]>([]);
+  const [pastEvaluations, setPastEvaluations] = useState<AdminPastEvaluation[]>([]);
   const [isLoadingRefData, setIsLoadingRefData] = useState(true);
   const [copiedTokenId, setCopiedTokenId] = useState<string | null>(null);
 
@@ -46,15 +46,31 @@ export function AdminDashboardPage() {
       setIsLoadingRefData(true);
 
       const [typesRes, criteriaRes, questionsRes, evalsRes] = await Promise.all([
-        supabase.from('interview_types').select('*').eq('is_active', true).order('display_order'),
-        supabase.from('rubric_criteria').select('*').eq('is_active', true).order('display_order'),
-        supabase.from('questions').select('*').eq('is_active', true).order('title'),
+        supabase
+          .from('interview_types')
+          .select('id, slug, name, display_order, is_active')
+          .eq('is_active', true)
+          .order('display_order'),
+        supabase
+          .from('rubric_criteria')
+          .select('id, interview_type_id, criterion_key, label, scale_descriptions, display_order, is_active')
+          .eq('is_active', true)
+          .order('display_order'),
+        supabase
+          .from('questions')
+          .select('id, interview_type_id, title, is_active')
+          .eq('is_active', true)
+          .order('title'),
         supabase
           .from('evaluations')
           .select(`
-            *,
-            evaluation_scores (*),
-            candidates (*)
+            id,
+            public_token,
+            interview_type_name,
+            question_title,
+            hireability,
+            interviewed_at,
+            candidates (full_name, email)
           `)
           .order('interviewed_at', { ascending: false })
           .order('created_at', { ascending: false })
@@ -74,7 +90,7 @@ export function AdminDashboardPage() {
       }
 
       if (evalsRes.data) {
-        setPastEvaluations(evalsRes.data as unknown as EvaluationWithScores[]);
+        setPastEvaluations(evalsRes.data as unknown as AdminPastEvaluation[]);
       }
     } catch (err: unknown) {
       const e = err as Error;

@@ -63,7 +63,7 @@ export function QuestionBankTab({
           title: newQuestionInput.trim(),
           is_active: true,
         })
-        .select()
+        .select('id, interview_type_id, title, is_active')
         .single();
 
       if (error) throw error;
