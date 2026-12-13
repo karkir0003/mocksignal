@@ -58,7 +58,11 @@ describe('Standardized UTM Attribution & Interaction Tracking', () => {
 
     vi.spyOn(supabase, 'from').mockReturnValue({
       select: vi.fn().mockReturnValue({
-        eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+          then: (resolve: (val: { data: never[]; error: null }) => void) =>
+            resolve({ data: [], error: null }),
+        }),
       }),
     } as any);
   });

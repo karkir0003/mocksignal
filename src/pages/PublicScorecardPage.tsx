@@ -49,16 +49,12 @@ const CRITERION_EXPLANATIONS: Record<string, string> = {
 };
 
 /**
- * Resolves the active rubric criteria map scoped to the scorecard's interview track.
- * Multiple tracks share criterion keys (e.g. `optimality`, `communication`, `complexity`,
- * `product_system`), so we must filter by `interview_type_id` rather than letting later
- * rows from other tracks overwrite the evaluated track's updated verbiage.
+ * Resolves the active interview type ID matching a scorecard's track ID or name.
  */
-export function resolveTrackCriteriaMap(
-  criteria: RubricCriterion[],
+export function resolveTrackId(
   interviewTypes: InterviewType[],
   scorecard: Pick<PublicScorecard, 'interview_type_id' | 'interview_type_name'>
-): Record<string, RubricCriterion> {
+): string | undefined {
   const normalizedTrackName = scorecard.interview_type_name?.trim().toLowerCase();
   const matchedType =
     (scorecard.interview_type_id
@@ -70,7 +66,21 @@ export function resolveTrackCriteriaMap(
         )
       : undefined);
 
-  const resolvedTypeId = scorecard.interview_type_id || matchedType?.id;
+  return scorecard.interview_type_id || matchedType?.id;
+}
+
+/**
+ * Resolves the active rubric criteria map scoped to the scorecard's interview track.
+ * Multiple tracks share criterion keys (e.g. `optimality`, `communication`, `complexity`,
+ * `product_system`), so we must filter by `interview_type_id` rather than letting later
+ * rows from other tracks overwrite the evaluated track's updated verbiage.
+ */
+export function resolveTrackCriteriaMap(
+  criteria: RubricCriterion[],
+  interviewTypes: InterviewType[],
+  scorecard: Pick<PublicScorecard, 'interview_type_id' | 'interview_type_name'>
+): Record<string, RubricCriterion> {
+  const resolvedTypeId = resolveTrackId(interviewTypes, scorecard);
   const scopedCriteria = resolvedTypeId
     ? criteria.filter((c) => c.interview_type_id === resolvedTypeId)
     : criteria;
@@ -151,10 +161,12 @@ export function PublicScorecardPage() {
         setIsLoading(true);
         setError(null);
 
-        const [{ data, error: rpcError }, criteriaRes, typesRes] = await Promise.all([
+        const [{ data, error: rpcError }, typesRes] = await Promise.all([
           supabase.rpc('get_evaluation_by_token', { p_token: token }),
-          supabase.from('rubric_criteria').select('*').eq('is_active', true),
-          supabase.from('interview_types').select('*').eq('is_active', true),
+          supabase
+            .from('interview_types')
+            .select('id, slug, name, display_order, is_active')
+            .eq('is_active', true),
         ]);
 
         if (rpcError) {
@@ -164,8 +176,18 @@ export function PublicScorecardPage() {
           setError('Evaluation scorecard not found');
         } else {
           const cardData = data as unknown as PublicScorecard;
-          const criteriaList = (criteriaRes.data as RubricCriterion[]) || [];
           const typesList = (typesRes.data as InterviewType[]) || [];
+          const resolvedTypeId = resolveTrackId(typesList, cardData);
+
+          const baseCriteriaQuery = supabase
+            .from('rubric_criteria')
+            .select('id, interview_type_id, criterion_key, label, scale_descriptions, display_order, is_active')
+            .eq('is_active', true);
+          const criteriaRes = resolvedTypeId
+            ? await baseCriteriaQuery.eq('interview_type_id', resolvedTypeId)
+            : await baseCriteriaQuery;
+
+          const criteriaList = (criteriaRes.data as RubricCriterion[]) || [];
           setCriteriaMap(resolveTrackCriteriaMap(criteriaList, typesList, cardData));
           setScorecard(cardData);
           if (cardData.candidate_name) {

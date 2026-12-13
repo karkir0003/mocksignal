@@ -297,44 +297,45 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
       evaluation_scores: [],
     };
 
+    const evalSelectSpy = vi.fn().mockReturnValue({
+      order: vi.fn().mockReturnValue({
+        order: vi.fn().mockReturnValue({
+          limit: vi.fn().mockResolvedValue({ data: [mockEval], error: null }),
+        }),
+      }),
+    });
+    const otherSelectSpies: Array<ReturnType<typeof vi.fn>> = [];
+
     vi.spyOn(supabase, 'from').mockImplementation((table: string) => {
       if (table === 'interview_types') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({ data: mockInterviewTypes, error: null }),
-            }),
+        const select = vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({ data: mockInterviewTypes, error: null }),
           }),
-        } as any;
+        });
+        otherSelectSpies.push(select);
+        return { select } as any;
       }
       if (table === 'rubric_criteria') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({ data: mockCriteria, error: null }),
-            }),
+        const select = vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({ data: mockCriteria, error: null }),
           }),
-        } as any;
+        });
+        otherSelectSpies.push(select);
+        return { select } as any;
       }
       if (table === 'questions') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({ data: mockQuestions, error: null }),
-            }),
+        const select = vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({ data: mockQuestions, error: null }),
           }),
-        } as any;
+        });
+        otherSelectSpies.push(select);
+        return { select } as any;
       }
       if (table === 'evaluations') {
-        return {
-          select: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
-              order: vi.fn().mockReturnValue({
-                limit: vi.fn().mockResolvedValue({ data: [mockEval], error: null }),
-              }),
-            }),
-          }),
-        } as any;
+        return { select: evalSelectSpy } as any;
       }
       return {} as any;
     });
@@ -355,6 +356,17 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
     await waitFor(() => {
       expect(screen.queryByText('Loading interview rubrics and questions...')).toBeNull();
     });
+
+    const evalSelectArg = String(evalSelectSpy.mock.calls[0]?.[0] || '');
+    expect(evalSelectArg).toBeTruthy();
+    expect(evalSelectArg).not.toContain('*');
+    expect(evalSelectArg).not.toContain('overall_feedback');
+    expect(evalSelectArg).not.toContain('evaluation_scores');
+    for (const spy of otherSelectSpies) {
+      const arg = String(spy.mock.calls[0]?.[0] || '');
+      expect(arg).toBeTruthy();
+      expect(arg).not.toContain('*');
+    }
 
     const resendBtn = screen.getByRole('button', { name: /resend email/i });
     expect(resendBtn).toBeDefined();

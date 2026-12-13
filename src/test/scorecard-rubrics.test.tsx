@@ -209,14 +209,31 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
       error: null,
     } as any);
 
-    vi.spyOn(supabase, 'from').mockImplementation(((table: string) => ({
-      select: vi.fn().mockReturnValue({
-        eq: vi.fn().mockResolvedValue({
-          data: table === 'interview_types' ? interviewTypes : multiTrackCriteria,
-          error: null,
+    const selectSpies: Array<ReturnType<typeof vi.fn>> = [];
+    const criteriaEqTrackSpy = vi.fn().mockResolvedValue({
+      data: multiTrackCriteria.filter((c) => c.interview_type_id === 'type-dsa'),
+      error: null,
+    });
+    vi.spyOn(supabase, 'from').mockImplementation(((table: string) => {
+      if (table === 'interview_types') {
+        const select = vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({
+            data: interviewTypes,
+            error: null,
+          }),
+        });
+        selectSpies.push(select);
+        return { select };
+      }
+
+      const select = vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: criteriaEqTrackSpy,
         }),
-      }),
-    })) as any);
+      });
+      selectSpies.push(select);
+      return { select };
+    }) as any);
 
     render(
       <MemoryRouter initialEntries={['/r/dsa-token']}>
@@ -231,6 +248,14 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
     await waitFor(() => {
       expect(screen.getByText("Alex Chen's Evaluation")).toBeDefined();
     });
+
+    expect(criteriaEqTrackSpy).toHaveBeenCalledWith('interview_type_id', 'type-dsa');
+    expect(selectSpies.length).toBeGreaterThan(0);
+    for (const spy of selectSpies) {
+      const arg = String(spy.mock.calls[0]?.[0] || '');
+      expect(arg).toBeTruthy();
+      expect(arg).not.toContain('*');
+    }
 
     // Must render updated DSA structured description & example, NOT legacy LLD string
     expect(
