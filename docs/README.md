@@ -23,6 +23,7 @@ Product capabilities, user-facing flows, and core interview evaluation specifica
 ## 🐛 Bug Fixes (`docs/bugfix/`)
 Bug investigations, regressions, and root-cause fix specifications:
 - [MAGIC_LINK_BUG_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/bugfix/MAGIC_LINK_BUG_SPEC.md) — Investigation and fix for Supabase auth magic link redirects, session persistence, and error toast loops.
+- [NETWORK_PAYLOAD_SCOPING_SPEC.md](./bugfix/NETWORK_PAYLOAD_SCOPING_SPEC.md) — Explicit Supabase column projections, track-scoped scorecard rubric queries, and bounded staff history pagination (#56).
 
 ---
 
