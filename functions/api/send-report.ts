@@ -3,14 +3,10 @@ import {
   buildScorecardReportUrl,
   buildCandidateHistoryLoginUrl,
 } from '../../src/lib/constants';
+import { verifyBearerAuth } from './_shared/auth';
+import type { WorkerApiEnv } from './_shared/env';
 
-interface Env {
-  VITE_SUPABASE_URL?: string;
-  SUPABASE_URL?: string;
-  VITE_SUPABASE_ANON_KEY?: string;
-  SUPABASE_ANON_KEY?: string;
-  VITE_SUPABASE_PUBLISHABLE_KEY?: string;
-  SUPABASE_PUBLISHABLE_KEY?: string;
+interface Env extends WorkerApiEnv {
   RESEND_API_KEY?: string;
   RESEND_FROM_EMAIL?: string;
   APP_URL?: string;
@@ -34,74 +30,24 @@ export const onRequestPost = async (context: {
 }): Promise<Response> => {
   const { request, env } = context;
 
-  // 1. Verify Authorization header
-  const authHeader = request.headers.get('Authorization');
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return new Response(JSON.stringify({ error: 'Missing or invalid Authorization header' }), {
-      status: 401,
+  // 1. Verify JWT and caller role fail-closed (admins and interviewers only)
+  const auth = await verifyBearerAuth(request, env);
+  if (!auth.ok) {
+    return new Response(JSON.stringify({ error: auth.error }), {
+      status: auth.status,
       headers: { 'Content-Type': 'application/json' },
     });
   }
 
-  const token = authHeader.replace('Bearer ', '').trim();
-  const supabaseUrl = env.SUPABASE_URL || env.VITE_SUPABASE_URL;
-  const supabaseAnonKey =
-    env.SUPABASE_ANON_KEY ||
-    env.VITE_SUPABASE_ANON_KEY ||
-    env.SUPABASE_PUBLISHABLE_KEY ||
-    env.VITE_SUPABASE_PUBLISHABLE_KEY;
-
-  if (!supabaseUrl || !supabaseAnonKey) {
-    return new Response(JSON.stringify({ error: 'Server configuration error: missing Supabase credentials' }), {
-      status: 500,
+  if (!auth.context.capabilities.canGrade) {
+    return new Response(JSON.stringify({ error: 'Forbidden: caller is not authorized' }), {
+      status: 403,
       headers: { 'Content-Type': 'application/json' },
     });
   }
 
-  // 2. Verify user and role via Supabase Auth
+  // 2. Parse and validate body
   try {
-    const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'apikey': supabaseAnonKey,
-      },
-    });
-
-    if (!userRes.ok) {
-      return new Response(JSON.stringify({ error: 'Unauthorized: invalid Supabase token' }), {
-        status: 401,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    const userData = await userRes.json() as { id: string; email?: string };
-
-    // Verify user role if profile exists
-    try {
-      const profileRes = await fetch(
-        `${supabaseUrl}/rest/v1/profiles?id=eq.${userData.id}&select=role`,
-        {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'apikey': supabaseAnonKey,
-          },
-        }
-      );
-
-      if (profileRes.ok) {
-        const profiles = (await profileRes.json()) as Array<{ role: string }>;
-        if (profiles && profiles.length > 0 && !['admin', 'interviewer', 'candidate'].includes(profiles[0].role)) {
-          return new Response(JSON.stringify({ error: 'Forbidden: caller is not authorized' }), {
-            status: 403,
-            headers: { 'Content-Type': 'application/json' },
-          });
-        }
-      }
-    } catch {
-      // Non-fatal: if profile lookup times out, allow authenticated user to proceed
-    }
-
-    // 3. Parse and validate body
     const body = (await request.json()) as Partial<SendReportPayload>;
     const { candidateEmail, candidateName, interviewTypeName, questionTitle, publicToken } = body;
 
