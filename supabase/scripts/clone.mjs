@@ -10,7 +10,7 @@ const skipSnapshot = process.argv.includes('--no-snapshot') || process.argv.incl
 // Step 1: Capture latest production data snapshot
 // -------------------------------------------------------------
 if (!skipSnapshot) {
-  console.log('📦 Step 1/3: Pulling latest schema & data snapshot from production...');
+  console.log('📦 Step 1/3: Exporting latest data snapshot from production...');
   try {
     execSync('node --env-file=.env supabase/scripts/snapshot.mjs', { stdio: 'inherit' });
   } catch {
