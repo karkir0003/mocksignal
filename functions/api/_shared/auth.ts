@@ -1,4 +1,5 @@
 import { createMiddleware } from 'hono/factory';
+import { wrapTime } from 'hono/timing';
 import type { Profile, UserRole } from '../../../src/types';
 import { getSupabaseConfig, type WorkerApiEnv } from './env';
 
@@ -178,7 +179,12 @@ export async function verifyBearerAuth(
  * Hono middleware enforcing a verified Supabase JWT and profile lookup.
  */
 export const requireAuth = createMiddleware<WorkerHonoEnv>(async (c, next) => {
-  const result = await verifyBearerAuth(c.req.raw, c.env);
+  const result = await wrapTime(
+    c,
+    'auth_verify',
+    verifyBearerAuth(c.req.raw, c.env),
+    'Bearer JWT & profile'
+  );
   if (!result.ok) {
     if (result.status === 401) {
       c.header('WWW-Authenticate', 'Bearer');

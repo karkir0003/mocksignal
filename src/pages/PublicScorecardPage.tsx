@@ -8,6 +8,7 @@ import { HireabilityBadge, ScoreBadge, ScoreProgressBar } from '../components/co
 import { useToast } from '../components/common/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import { trackEvent } from '../lib/analytics';
+import { fetchApi } from '../lib/apiClient';
 import { buildStripeTipUrl } from '../lib/constants';
 import {
   Calendar,
@@ -118,7 +119,10 @@ export function PublicScorecardPage() {
         setIsLoading(true);
         setError(null);
 
-        const res = await fetch(`/api/v1/scorecards/${encodeURIComponent(token)}`);
+        const res = await fetchApi(
+          '/api/v1/scorecards/:token',
+          `/api/v1/scorecards/${encodeURIComponent(token)}`
+        );
         const payload = (await res.json().catch(() => null)) as {
           scorecard?: PublicScorecard;
           error?: string;
