@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { wrapTime } from 'hono/timing';
 import {
   resolveTrackCriteriaMap,
   resolveTrackId,
@@ -17,6 +18,9 @@ export const scorecardRoutes = new Hono<{ Bindings: WorkerApiEnv }>();
  * GET /api/v1/scorecards/:token
  * Resolves a public evaluation scorecard with track-scoped rubric labels and calibration scales
  * merged directly onto each evaluated criterion score.
+ *
+ * `Server-Timing` metrics (`db_scorecard`, `db_tracks`, `db_rubric`, `total`) are in ms.
+ * Because `db_scorecard` and `db_tracks` run concurrently, `total ~= max(db_scorecard, db_tracks) + db_rubric`.
  */
 scorecardRoutes.get('/:token', async (c) => {
   const token = c.req.param('token')?.trim();
@@ -31,13 +35,23 @@ scorecardRoutes.get('/:token', async (c) => {
 
   try {
     const [rpcRes, typesRes] = await Promise.all([
-      fetchSupabaseJson<PublicScorecard | null>(config, '/rest/v1/rpc/get_evaluation_by_token', {
-        method: 'POST',
-        body: { p_token: token },
-      }),
-      fetchSupabaseJson<TrackSummary[]>(
-        config,
-        '/rest/v1/interview_types?select=id,name&is_active=eq.true'
+      wrapTime(
+        c,
+        'db_scorecard',
+        fetchSupabaseJson<PublicScorecard | null>(config, '/rest/v1/rpc/get_evaluation_by_token', {
+          method: 'POST',
+          body: { p_token: token },
+        }),
+        'Scorecard RPC'
+      ),
+      wrapTime(
+        c,
+        'db_tracks',
+        fetchSupabaseJson<TrackSummary[]>(
+          config,
+          '/rest/v1/interview_types?select=id,name&is_active=eq.true'
+        ),
+        'Active tracks'
       ),
     ]);
 
@@ -56,7 +70,12 @@ scorecardRoutes.get('/:token', async (c) => {
       ? `/rest/v1/rubric_criteria?select=interview_type_id,criterion_key,label,scale_descriptions&is_active=eq.true&interview_type_id=eq.${encodeURIComponent(resolvedTypeId)}`
       : '/rest/v1/rubric_criteria?select=interview_type_id,criterion_key,label,scale_descriptions&is_active=eq.true';
 
-    const criteriaRes = await fetchSupabaseJson<TrackCriterionFields[]>(config, criteriaPath);
+    const criteriaRes = await wrapTime(
+      c,
+      'db_rubric',
+      fetchSupabaseJson<TrackCriterionFields[]>(config, criteriaPath),
+      'Track rubric criteria'
+    );
     if (!criteriaRes.ok) {
       return c.json({ error: 'Failed to load evaluation scorecard' }, 502);
     }

@@ -30,6 +30,7 @@ describe('Cloudflare Workers Hono API Boilerplate (#63)', () => {
       const res = await apiApp.request('/api/v1/health', {}, testEnv);
       expect(res.status).toBe(200);
       expect(res.headers.get('Content-Type')).toContain('application/json');
+      expect(res.headers.get('Server-Timing')).toContain('total;dur=');
       expect(await res.json()).toEqual({
         ok: true,
         service: 'mocksignal-api',
@@ -127,6 +128,10 @@ describe('Cloudflare Workers Hono API Boilerplate (#63)', () => {
 
       for (const route of apiApp.routes) {
         expect(route.path.startsWith('/api/')).toBe(true);
+        // Allow top-level cross-cutting /api/* middleware (e.g., hono/timing)
+        if (route.method === 'ALL' && route.path === '/api/*') {
+          continue;
+        }
         if (!legacyAllowlist.has(route.path)) {
           expect(route.path.startsWith('/api/v1/')).toBe(true);
         }

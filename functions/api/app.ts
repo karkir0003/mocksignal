@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { timing } from 'hono/timing';
 import type { WorkerApiEnv } from './_shared/env';
 import { onRequestPost as onSendReportPost } from './send-report';
 import { authRoutes } from './v1/auth';
@@ -10,6 +11,8 @@ import { scorecardRoutes } from './v1/scorecards';
  */
 export function createApiApp() {
   const app = new Hono<{ Bindings: WorkerApiEnv }>().basePath('/api');
+
+  app.use('*', timing());
 
   app.onError((err, c) => {
     console.error('API error:', err);

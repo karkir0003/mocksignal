@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useMemo, useRef, ReactNode } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { fetchApi } from '../lib/apiClient';
 import { Profile, UserRole } from '../types';
 
 interface AuthContextType {
@@ -50,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const runFetch = (async () => {
       try {
-        const res = await fetch('/api/v1/auth/profile', {
+        const res = await fetchApi('/api/v1/auth/profile', '/api/v1/auth/profile', {
           headers: {
             Authorization: `Bearer ${accessToken}`,
           },

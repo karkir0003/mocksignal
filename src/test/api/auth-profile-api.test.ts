@@ -249,6 +249,9 @@ describe('GET /api/v1/auth/profile', () => {
 
       expect(res.status).toBe(200);
       expect(res.headers.get('Cache-Control')).toBe('no-store');
+      const serverTiming = res.headers.get('Server-Timing') ?? '';
+      expect(serverTiming).toContain('auth_verify;dur=');
+      expect(serverTiming).toContain('total;dur=');
 
       const body = await res.json();
       expect(body).toEqual({

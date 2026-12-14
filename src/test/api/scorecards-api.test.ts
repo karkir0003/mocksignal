@@ -172,6 +172,11 @@ describe('GET /api/v1/scorecards/:token', () => {
     const res = await apiApp.request(`/api/v1/scorecards/${VALID_TOKEN}`, {}, testEnv);
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('private, max-age=60');
+    const serverTiming = res.headers.get('Server-Timing') ?? '';
+    expect(serverTiming).toContain('db_scorecard;dur=');
+    expect(serverTiming).toContain('db_tracks;dur=');
+    expect(serverTiming).toContain('db_rubric;dur=');
+    expect(serverTiming).toContain('total;dur=');
 
     const body = await res.json();
     expect(body.criteriaMap).toBeUndefined();
