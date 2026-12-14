@@ -44,7 +44,7 @@ flowchart TD
 | **`app.notFound(...)`** | `functions/api/app.ts` | Top-level catch-all returning JSON `404` for any unknown `/api/*` path or unregistered HTTP method (so API misses never return HTML). |
 | **`app.onError(...)`** | `functions/api/app.ts` | Top-level error handler turning uncaught exceptions into JSON `500`. |
 | **Middleware (`app.use`)** | Upcoming in `#61` / `#54` | Runs before route handlers (e.g., verify JWT once, attach `user`/`profile` to `c.set(...)`, or short-circuit with `401`/`403`). |
-| **`apiApp.request(...)`** | `src/test/worker-api-boilerplate.test.ts` | Hono's built-in test helper—executes routes directly in Vitest without starting an HTTP server. |
+| **`apiApp.request(...)`** | `src/test/api/worker-api-boilerplate.test.ts` | Hono's built-in test helper—executes routes directly in Vitest without starting an HTTP server. |
 
 ---
 

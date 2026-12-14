@@ -1,9 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import { describe, it, expect, vi } from 'vitest';
-import worker from '../../server/index';
-import { apiApp, createApiApp } from '../../functions/api/app';
-import { getSupabaseConfig, type WorkerApiEnv } from '../../functions/api/_shared/env';
+import worker from '../../../server/index';
+import { apiApp, createApiApp } from '../../../functions/api/app';
+import { getSupabaseConfig, type WorkerApiEnv } from '../../../functions/api/_shared/env';
 
 const testEnv: WorkerApiEnv = {
   SUPABASE_URL: 'https://example.supabase.co/',
