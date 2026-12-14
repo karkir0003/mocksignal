@@ -18,6 +18,9 @@ export const scorecardRoutes = new Hono<{ Bindings: WorkerApiEnv }>();
  * GET /api/v1/scorecards/:token
  * Resolves a public evaluation scorecard with track-scoped rubric labels and calibration scales
  * merged directly onto each evaluated criterion score.
+ *
+ * `Server-Timing` metrics (`db_scorecard`, `db_tracks`, `db_rubric`, `total`) are in ms.
+ * Because `db_scorecard` and `db_tracks` run concurrently, `total ~= max(db_scorecard, db_tracks) + db_rubric`.
  */
 scorecardRoutes.get('/:token', async (c) => {
   const token = c.req.param('token')?.trim();

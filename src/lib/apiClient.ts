@@ -34,6 +34,9 @@ export function parseServerTiming(header: string | null): Record<string, number>
 /**
  * Wraps `fetch()` for internal Worker API endpoints and emits an anonymized
  * `api_request_timed` GA4/GTM event using the static route template (never tokens or PII).
+ *
+ * All emitted timing fields (`duration_ms`, `server_ms`, `<timer>_ms`) are in milliseconds (ms),
+ * where `duration_ms - server_ms` approximates browser-to-edge network latency.
  */
 export async function fetchApi(
   routePattern: string,
