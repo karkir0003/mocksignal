@@ -84,16 +84,29 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
       refreshProfile: vi.fn(),
     });
 
-    vi.spyOn(supabase, 'rpc').mockResolvedValue({
-      data: mockScorecardData,
-      error: null,
-    } as any);
+    const criteriaMap = Object.fromEntries(
+      mockCriteriaData.map((criterion) => [criterion.criterion_key, criterion])
+    );
 
-    vi.spyOn(supabase, 'from').mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        eq: vi.fn().mockResolvedValue({ data: mockCriteriaData, error: null }),
-      }),
-    } as any);
+    const enrichedScorecard = {
+      ...mockScorecardData,
+      scores: mockScorecardData.scores.map((s) => ({
+        ...s,
+        criterion_label: criteriaMap[s.criterion_key]?.label || s.criterion_label,
+        scale_descriptions: criteriaMap[s.criterion_key]?.scale_descriptions,
+      })),
+    };
+
+    vi.spyOn(supabase, 'rpc');
+    vi.spyOn(supabase, 'from');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          scorecard: enrichedScorecard,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
   });
 
   it('renders executive summary, verdict, and rubric competency evaluations', async () => {
@@ -193,47 +206,42 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
       },
     ];
 
-    vi.spyOn(supabase, 'rpc').mockResolvedValue({
-      data: {
-        ...mockScorecardData,
-        interview_type_name: 'DSA / LeetCode',
-        scores: [
-          {
-            criterion_key: 'optimality',
-            criterion_label: 'Old DSA Optimality Label',
-            score: 4,
-            justification: 'Clean hash map solution.',
-          },
-        ],
-      },
-      error: null,
-    } as any);
+    const multiTrackScorecard = {
+      ...mockScorecardData,
+      interview_type_name: 'DSA / LeetCode',
+      scores: [
+        {
+          criterion_key: 'optimality',
+          criterion_label: 'Old DSA Optimality Label',
+          score: 4,
+          justification: 'Clean hash map solution.',
+        },
+      ],
+    };
 
-    const selectSpies: Array<ReturnType<typeof vi.fn>> = [];
-    const criteriaEqTrackSpy = vi.fn().mockResolvedValue({
-      data: multiTrackCriteria.filter((c) => c.interview_type_id === 'type-dsa'),
-      error: null,
-    });
-    vi.spyOn(supabase, 'from').mockImplementation(((table: string) => {
-      if (table === 'interview_types') {
-        const select = vi.fn().mockReturnValue({
-          eq: vi.fn().mockResolvedValue({
-            data: interviewTypes,
-            error: null,
-          }),
-        });
-        selectSpies.push(select);
-        return { select };
-      }
+    const resolvedCriteriaMap = resolveTrackCriteriaMap(
+      multiTrackCriteria as any,
+      interviewTypes,
+      multiTrackScorecard
+    );
 
-      const select = vi.fn().mockReturnValue({
-        eq: vi.fn().mockReturnValue({
-          eq: criteriaEqTrackSpy,
+    const enrichedMultiTrackScorecard = {
+      ...multiTrackScorecard,
+      scores: multiTrackScorecard.scores.map((s) => ({
+        ...s,
+        criterion_label: resolvedCriteriaMap[s.criterion_key]?.label || s.criterion_label,
+        scale_descriptions: resolvedCriteriaMap[s.criterion_key]?.scale_descriptions,
+      })),
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          scorecard: enrichedMultiTrackScorecard,
         }),
-      });
-      selectSpies.push(select);
-      return { select };
-    }) as any);
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
 
     render(
       <MemoryRouter initialEntries={['/r/dsa-token']}>
@@ -249,13 +257,9 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
       expect(screen.getByText("Alex Chen's Evaluation")).toBeDefined();
     });
 
-    expect(criteriaEqTrackSpy).toHaveBeenCalledWith('interview_type_id', 'type-dsa');
-    expect(selectSpies.length).toBeGreaterThan(0);
-    for (const spy of selectSpies) {
-      const arg = String(spy.mock.calls[0]?.[0] || '');
-      expect(arg).toBeTruthy();
-      expect(arg).not.toContain('*');
-    }
+    expect(fetchSpy).toHaveBeenCalledWith('/api/v1/scorecards/dsa-token');
+    expect(supabase.rpc).not.toHaveBeenCalled();
+    expect(supabase.from).not.toHaveBeenCalled();
 
     // Must render updated DSA structured description & example, NOT legacy LLD string
     expect(

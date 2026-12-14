@@ -3,6 +3,7 @@ import type { WorkerApiEnv } from './_shared/env';
 import { onRequestPost as onSendReportPost } from './send-report';
 import { authRoutes } from './v1/auth';
 import { healthRoutes } from './v1/health';
+import { scorecardRoutes } from './v1/scorecards';
 
 /**
  * Creates the Hono API application mounted under `/api`.
@@ -20,6 +21,7 @@ export function createApiApp() {
   const v1 = new Hono<{ Bindings: WorkerApiEnv }>();
   v1.route('/health', healthRoutes);
   v1.route('/auth', authRoutes);
+  v1.route('/scorecards', scorecardRoutes);
   app.route('/v1', v1);
 
   // Scheduled for /api/v1 migration

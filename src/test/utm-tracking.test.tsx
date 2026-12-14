@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { PublicScorecardPage } from '../pages/PublicScorecardPage';
@@ -6,7 +6,6 @@ import { HomePage } from '../pages/HomePage';
 import * as AuthModule from '../contexts/AuthContext';
 import * as AnalyticsModule from '../lib/analytics';
 import { ToastProvider } from '../components/common/Toast';
-import { supabase } from '../lib/supabase';
 
 const mockScorecardData = {
   id: 'eval-123',
@@ -51,20 +50,18 @@ describe('Standardized UTM Attribution & Interaction Tracking', () => {
       refreshProfile: vi.fn(),
     });
 
-    vi.spyOn(supabase, 'rpc').mockResolvedValue({
-      data: mockScorecardData,
-      error: null,
-    } as any);
-
-    vi.spyOn(supabase, 'from').mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        eq: vi.fn().mockReturnValue({
-          eq: vi.fn().mockResolvedValue({ data: [], error: null }),
-          then: (resolve: (val: { data: never[]; error: null }) => void) =>
-            resolve({ data: [], error: null }),
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          scorecard: mockScorecardData,
         }),
-      }),
-    } as any);
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   describe('PublicScorecardPage Tracking', () => {
