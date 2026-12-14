@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useMemo, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, useMemo, useRef, ReactNode } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Profile, UserRole } from '../types';
@@ -27,34 +27,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const lastLoadedTokenRef = useRef<string | null>(null);
+  const inFlightFetchRef = useRef<{ token: string; promise: Promise<void> } | null>(null);
 
-  const fetchProfile = async (userId: string, userEmail?: string) => {
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, email, role, created_at')
-        .eq('id', userId)
-        .maybeSingle();
-
-      if (error) {
-        console.warn('Error fetching profile:', error.message);
-        return;
-      }
-
-      if (data) {
-        setProfile(data as Profile);
-      } else if (userEmail) {
-        // Fallback: in case trigger hasn't fired yet
-        setProfile({
-          id: userId,
-          email: userEmail.toLowerCase().trim(),
-          role: 'candidate',
-          created_at: new Date().toISOString(),
-        });
-      }
-    } catch (err) {
-      console.error('Failed to load user profile:', err);
+  const fetchProfile = async (
+    accessToken: string | undefined,
+    options: { force?: boolean; isActive?: () => boolean } = {}
+  ) => {
+    if (!accessToken) {
+      return;
     }
+
+    const isActive = options.isActive ?? (() => true);
+
+    if (!options.force && lastLoadedTokenRef.current === accessToken) {
+      return;
+    }
+
+    if (!options.force && inFlightFetchRef.current?.token === accessToken) {
+      return inFlightFetchRef.current.promise;
+    }
+
+    const runFetch = (async () => {
+      try {
+        const res = await fetch('/api/v1/auth/profile', {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        });
+
+        if (!res.ok) {
+          console.warn('Error fetching profile:', res.status);
+          if (res.status === 401 && isActive()) {
+            lastLoadedTokenRef.current = null;
+            inFlightFetchRef.current = null;
+            setSession(null);
+            setUser(null);
+            setProfile(null);
+            void supabase.auth.signOut({ scope: 'local' });
+          }
+          return;
+        }
+
+        const payload = (await res.json()) as {
+          profile?: Profile;
+        };
+
+        if (payload?.profile && isActive()) {
+          setProfile(payload.profile);
+          lastLoadedTokenRef.current = accessToken;
+        }
+      } catch (err) {
+        console.error('Failed to load user profile:', err);
+      } finally {
+        if (inFlightFetchRef.current?.token === accessToken) {
+          inFlightFetchRef.current = null;
+        }
+      }
+    })();
+
+    inFlightFetchRef.current = { token: accessToken, promise: runFetch };
+    return runFetch;
   };
 
   useEffect(() => {
@@ -64,14 +97,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let isMounted = true;
+    const isActive = () => isMounted;
 
     // Initial session fetch
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!isMounted) return;
       setSession(session);
       setUser(session?.user ?? null);
-      if (session?.user) {
-        fetchProfile(session.user.id, session.user.email).finally(() => {
+      if (session?.access_token) {
+        fetchProfile(session.access_token, { isActive }).finally(() => {
           if (isMounted) setIsLoading(false);
         });
       } else {
@@ -81,14 +115,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Listen to auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
+      if (!isMounted) return;
       setSession(newSession);
       setUser(newSession?.user ?? null);
-      if (newSession?.user) {
-        await fetchProfile(newSession.user.id, newSession.user.email);
+      if (newSession?.access_token) {
+        await fetchProfile(newSession.access_token, { isActive });
       } else {
+        lastLoadedTokenRef.current = null;
+        inFlightFetchRef.current = null;
         setProfile(null);
       }
-      setIsLoading(false);
+      if (isMounted) setIsLoading(false);
     });
 
     return () => {
@@ -141,14 +178,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     await supabase.auth.signOut();
+    lastLoadedTokenRef.current = null;
+    inFlightFetchRef.current = null;
     setSession(null);
     setUser(null);
     setProfile(null);
   };
 
   const refreshProfile = async () => {
-    if (user) {
-      await fetchProfile(user.id, user.email);
+    const token =
+      session?.access_token ?? (await supabase.auth.getSession()).data.session?.access_token;
+    if (token) {
+      await fetchProfile(token, { force: true });
     }
   };
 
