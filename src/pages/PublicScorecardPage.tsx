@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
-import { InterviewType, PublicScorecard, RubricCriterion } from '../types';
+import { PublicScorecard } from '../types';
+export { resolveTrackId, resolveTrackCriteriaMap } from '../lib/rubricMatching';
 import { FeedbackMarkdown } from '../components/common/FeedbackMarkdown';
 import { RubricScaleDescription } from '../components/common/RubricScaleDescription';
 import { HireabilityBadge, ScoreBadge, ScoreProgressBar } from '../components/common/Badges';
@@ -48,57 +48,12 @@ const CRITERION_EXPLANATIONS: Record<string, string> = {
   ambiguity: 'Evaluates sound judgement under incomplete information, navigating shifting priorities, and continuous growth.',
 };
 
-/**
- * Resolves the active interview type ID matching a scorecard's track ID or name.
- */
-export function resolveTrackId(
-  interviewTypes: InterviewType[],
-  scorecard: Pick<PublicScorecard, 'interview_type_id' | 'interview_type_name'>
-): string | undefined {
-  const normalizedTrackName = scorecard.interview_type_name?.trim().toLowerCase();
-  const matchedType =
-    (scorecard.interview_type_id
-      ? interviewTypes.find((t) => t.id === scorecard.interview_type_id)
-      : undefined) ||
-    (normalizedTrackName
-      ? interviewTypes.find(
-          (t) => typeof t.name === 'string' && t.name.trim().toLowerCase() === normalizedTrackName
-        )
-      : undefined);
-
-  return scorecard.interview_type_id || matchedType?.id;
-}
-
-/**
- * Resolves the active rubric criteria map scoped to the scorecard's interview track.
- * Multiple tracks share criterion keys (e.g. `optimality`, `communication`, `complexity`,
- * `product_system`), so we must filter by `interview_type_id` rather than letting later
- * rows from other tracks overwrite the evaluated track's updated verbiage.
- */
-export function resolveTrackCriteriaMap(
-  criteria: RubricCriterion[],
-  interviewTypes: InterviewType[],
-  scorecard: Pick<PublicScorecard, 'interview_type_id' | 'interview_type_name'>
-): Record<string, RubricCriterion> {
-  const resolvedTypeId = resolveTrackId(interviewTypes, scorecard);
-  const scopedCriteria = resolvedTypeId
-    ? criteria.filter((c) => c.interview_type_id === resolvedTypeId)
-    : criteria;
-
-  const map: Record<string, RubricCriterion> = {};
-  for (const c of scopedCriteria) {
-    map[c.criterion_key] = c;
-  }
-  return map;
-}
-
 export function PublicScorecardPage() {
   const { token } = useParams<{ token: string }>();
   const { user } = useAuth();
   const { success } = useToast();
 
   const [scorecard, setScorecard] = useState<PublicScorecard | null>(null);
-  const [criteriaMap, setCriteriaMap] = useState<Record<string, RubricCriterion>>({});
   const [expandedScale, setExpandedScale] = useState<Record<string, boolean>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -148,8 +103,10 @@ export function PublicScorecardPage() {
     };
   }, []);
 
-  // Fetch scorecard using the SECURITY DEFINER RPC
+  // Fetch scorecard via the Worker API boundary (/api/v1/scorecards/:token)
   useEffect(() => {
+    let isMounted = true;
+
     const fetchScorecard = async () => {
       if (!token) {
         setError('Missing evaluation token');
@@ -161,53 +118,55 @@ export function PublicScorecardPage() {
         setIsLoading(true);
         setError(null);
 
-        const [{ data, error: rpcError }, typesRes] = await Promise.all([
-          supabase.rpc('get_evaluation_by_token', { p_token: token }),
-          supabase
-            .from('interview_types')
-            .select('id, slug, name, display_order, is_active')
-            .eq('is_active', true),
-        ]);
+        const res = await fetch(`/api/v1/scorecards/${encodeURIComponent(token)}`);
+        const payload = (await res.json().catch(() => null)) as {
+          scorecard?: PublicScorecard;
+          error?: string;
+        } | null;
 
-        if (rpcError) {
-          console.error('RPC Error:', rpcError);
-          setError('Evaluation not found or invalid token');
-        } else if (!data || !(data as PublicScorecard).id) {
-          setError('Evaluation scorecard not found');
-        } else {
-          const cardData = data as unknown as PublicScorecard;
-          const typesList = (typesRes.data as InterviewType[]) || [];
-          const resolvedTypeId = resolveTrackId(typesList, cardData);
+        if (!isMounted) return;
 
-          const baseCriteriaQuery = supabase
-            .from('rubric_criteria')
-            .select('id, interview_type_id, criterion_key, label, scale_descriptions, display_order, is_active')
-            .eq('is_active', true);
-          const criteriaRes = resolvedTypeId
-            ? await baseCriteriaQuery.eq('interview_type_id', resolvedTypeId)
-            : await baseCriteriaQuery;
-
-          const criteriaList = (criteriaRes.data as RubricCriterion[]) || [];
-          setCriteriaMap(resolveTrackCriteriaMap(criteriaList, typesList, cardData));
-          setScorecard(cardData);
-          if (cardData.candidate_name) {
-            document.title = `${cardData.candidate_name}'s Scorecard — MockSignal`;
-          }
-          trackEvent('scorecard_viewed', {
-            track: cardData.interview_type_name,
-            verdict: cardData.hireability,
-          });
+        if (!res.ok) {
+          setError(
+            payload?.error ||
+              (res.status === 400 || res.status === 404
+                ? 'Evaluation not found or invalid token'
+                : 'Failed to load evaluation scorecard')
+          );
+          return;
         }
+
+        const cardData = payload?.scorecard;
+        if (!cardData || !cardData.id) {
+          setError('Evaluation scorecard not found');
+          return;
+        }
+
+        setScorecard(cardData);
+        if (cardData.candidate_name) {
+          document.title = `${cardData.candidate_name}'s Scorecard — MockSignal`;
+        }
+        trackEvent('scorecard_viewed', {
+          track: cardData.interview_type_name,
+          verdict: cardData.hireability,
+        });
       } catch (err: unknown) {
+        if (!isMounted) return;
         const e = err as Error;
         console.error('Error fetching evaluation:', e);
         setError(e.message || 'Failed to load evaluation scorecard');
       } finally {
-        setIsLoading(false);
+        if (isMounted) {
+          setIsLoading(false);
+        }
       }
     };
 
-    fetchScorecard();
+    void fetchScorecard();
+
+    return () => {
+      isMounted = false;
+    };
   }, [token]);
 
   // Calculate overall average score
@@ -413,8 +372,7 @@ export function PublicScorecardPage() {
 
         <div className="grid grid-cols-1 gap-5">
           {scorecard.scores.map((scoreItem) => {
-            const criterion = criteriaMap[scoreItem.criterion_key];
-            const achievedDesc = criterion?.scale_descriptions?.[String(scoreItem.score)];
+            const achievedDesc = scoreItem.scale_descriptions?.[String(scoreItem.score)];
             const isScaleExpanded = Boolean(expandedScale[scoreItem.criterion_key]);
             const axisSummary = CRITERION_EXPLANATIONS[scoreItem.criterion_key];
 
@@ -427,7 +385,7 @@ export function PublicScorecardPage() {
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-3.5 border-b border-slate-100">
                   <div className="space-y-1">
                     <h3 className="text-base font-bold text-slate-900">
-                      {criterion?.label || scoreItem.criterion_label}
+                      {scoreItem.criterion_label}
                     </h3>
                     {axisSummary && (
                       <p className="text-xs text-slate-500 leading-relaxed max-w-2xl">
@@ -467,7 +425,7 @@ export function PublicScorecardPage() {
                 ) : null}
 
                 {/* Expandable 1–5 Calibration Benchmarks */}
-                {criterion?.scale_descriptions && (
+                {scoreItem.scale_descriptions && (
                   <div>
                     <button
                       type="button"
@@ -483,7 +441,7 @@ export function PublicScorecardPage() {
                       <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-3.5 bg-slate-50 rounded-xl border border-slate-200">
                         {[1, 2, 3, 4, 5].map((lvl) => {
                           const isYourScore = scoreItem.score === lvl;
-                          const desc = criterion.scale_descriptions[String(lvl)];
+                          const desc = scoreItem.scale_descriptions?.[String(lvl)];
 
                           return (
                             <div

@@ -79,6 +79,7 @@ export interface PublicScorecardScore {
   criterion_label: string;
   score: number;
   justification: string;
+  scale_descriptions?: RubricScaleDescriptions;
 }
 
 export interface PublicScorecard {
