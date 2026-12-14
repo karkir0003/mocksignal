@@ -20,7 +20,7 @@ export function createApiApp() {
   v1.route('/health', healthRoutes);
   app.route('/v1', v1);
 
-  // Legacy endpoint (scheduled for /api/v1 migration alongside #54)
+  //Scheduled for /api/v1 migration
   app.post('/send-report', (c) =>
     onSendReportPost({ request: c.req.raw, env: c.env })
   );
