@@ -1,55 +1,138 @@
-# API Internalization & Hosting Architecture Spec
+# ERD: API Internalization & Hosting Architecture
 
-**Tracking:** [Milestone: API Internalization](https://github.com/karkir0003/mocksignal/milestone/4) · [Issue #60](https://github.com/karkir0003/mocksignal/issues/60) · [Issue #61](https://github.com/karkir0003/mocksignal/issues/61) · Related: [#25](https://github.com/karkir0003/mocksignal/issues/25), [#29](https://github.com/karkir0003/mocksignal/issues/29), [#30](https://github.com/karkir0003/mocksignal/issues/30), [#31](https://github.com/karkir0003/mocksignal/issues/31)
-
----
-
-## 1. Purpose
-MockSignal's React SPA currently queries Supabase PostgREST directly from the browser (`16` call sites across `src/` and `functions/api/send-report.ts`), exposing database table/column names in the Network Tab and leaving PostgreSQL RLS as the sole enforcement layer.
-
-This spec evaluates **where MockSignal's `/api/*` endpoints should live** (and whether we are locked into Cloudflare), defines a **portable handler architecture**, and outlines **Phase 1: Auth & Profile (`GET /api/me`)**.
+**Tracking:** [Milestone: API Internalization](https://github.com/karkir0003/mocksignal/milestone/4) · [Issue #60](https://github.com/karkir0003/mocksignal/issues/60) · [Issue #61](https://github.com/karkir0003/mocksignal/issues/61) · Related: [#25](https://github.com/karkir0003/mocksignal/issues/25), [#29](https://github.com/karkir0003/mocksignal/issues/29), [#30](https://github.com/karkir0003/mocksignal/issues/30), [#31](https://github.com/karkir0003/mocksignal/issues/31), [#54](https://github.com/karkir0003/mocksignal/issues/54)
 
 ---
 
-## 2. Are We Stuck with Cloudflare? (Hosting Options Compared)
+## 1. Problem Statement
 
-**No.** Existing API code (`functions/api/send-report.ts`) uses **Web Standard `Request` / `Response` and `fetch`** rather than Cloudflare-only database or storage bindings. The only Cloudflare-specific line in `server/index.ts` is `env.ASSETS.fetch(request)` for serving `./dist`.
+Today, MockSignal's React SPA communicates directly with Supabase PostgREST (`/rest/v1/<table>` and `/rest/v1/rpc/<fn>`) across **15 client call sites** (plus 1 direct `fetch` in `functions/api/send-report.ts`). While PostgREST parameterizes queries against classic SQL injection, direct browser-to-database access creates four structural problems:
 
-| Option | Where Endpoints Live | Pros | Cons / Trade-offs | Lock-in Risk |
+1. **Database internals leak in the Network Tab:** Table names (`profiles`, `rubric_criteria`, `interview_types`, `questions`, `evaluations`), column names, and query filters are exposed in every browser request.
+2. **PostgreSQL RLS is the sole line of defense:** Any actor with the public `SUPABASE_ANON_KEY` from the JS bundle can bypass the UI and craft arbitrary `/rest/v1/*` queries. Any single RLS or grant mistake (e.g., `questions` readable by `anon`, or fail-open role checks) has no API gateway or server-side controller behind it.
+3. **Chatty request waterfalls & duplicate fetches:** Loading `/r/:token` takes **3 requests** (`get_evaluation_by_token` → `interview_types` → `rubric_criteria`), and `AuthContext` fires **2 duplicate `profiles` requests** on mount (`getSession()` + `onAuthStateChange`).
+4. **Non-atomic multi-table writes & duplicated domain logic:** Submitting a grade in `GradingFormTab.tsx` performs 4 sequential browser writes (`candidates` → `questions` → `evaluations` → `evaluation_scores`), risking partial/orphaned data on failure and duplicating business logic that Milestone 2 external APIs (#29, #30) will also need.
+
+---
+
+## 2. Value Proposition
+
+Moving internal data access behind well-defined `/api/*` endpoints yields five concrete wins:
+
+1. **Encapsulated DB schema:** The SPA interacts with domain contracts (`/api/me`, `/api/scorecards/:token`, `/api/evaluations`), hiding underlying tables, joins, and migrations.
+2. **Defense-in-depth:** Server-side input validation, fail-closed auth/role checks, and rate limiting sit in front of Postgres RLS—and direct `anon` PostgREST table grants can eventually be revoked.
+3. **Fewer round trips & edge caching:** Multi-step reads collapse into single responses (e.g., 3 scorecard calls → 1 `GET /api/scorecards/:token` call), and static/public track rubrics can be cached at the edge.
+4. **Atomic writes & shared domain core:** Evaluation submission becomes a single server-coordinated operation shared by both the MockSignal UI and upcoming Milestone 2 external APIs/MCPs (#29–#31).
+5. **Zero vendor lock-in:** Writing endpoints against Web Standard `Request`/`Response` keeps deployment portable across Cloudflare Workers, Supabase Edge Functions, Node containers, or Vercel.
+
+---
+
+## 3. Challenges to Value Proposition
+
+1. **Migration & testing surface across 16 call sites:** All existing `supabase.from(...)` callers and their Vitest mocks (`scorecard-rubrics.test.tsx`, `candidate-history.test.tsx`, `grading-validation.test.tsx`, `utm-tracking.test.tsx`) must migrate incrementally without regressions.
+2. **Local development parity:** Today `vite.config.ts` duplicates `/api/send-report` in custom dev middleware; adding more `/api/*` routes risks drift between local Vite dev (`yarn dev:local`) and production unless dev routes import the exact same portable API handler.
+3. **Runtime constraints & latency:**
+   - **Cloudflare Workers** run in V8 isolates (no raw Node TCP `pg` driver without Hyperdrive), so without Hyperdrive the Worker still talks to Supabase over HTTP—meaning multi-step writes still need a Postgres RPC for true SQL atomicity.
+   - **Alternative hosts** (Supabase Edge Functions, Fly.io/Railway, Vercel) introduce either cross-origin CORS/proxy hops or a second deployment + staging-preview pipeline alongside `wrangler.json`.
+4. **Auth token forwarding & RLS preservation:** If the API layer switches blindly to a `service_role` key, a bug in an API handler could bypass RLS entirely; endpoints should forward the caller's Bearer JWT to Supabase (preserving RLS) and use `service_role` only where strictly required.
+
+---
+
+## 4. High-Level Approach
+
+### Architectural Shift
+Place a **portable Web-Standard API layer (`/api/*`)** in front of Supabase, hosted on **Cloudflare Workers** today via `server/index.ts` (same-origin, already wired in `deploy.yml` and `deploy-staging.yml`), while keeping handlers decoupled from Cloudflare bindings so the runtime can be swapped later without rewriting business logic.
+
+```mermaid
+flowchart LR
+    SPA["React SPA (Vite)"] -->|"Same-origin /api/*"| Adapter["Runtime Adapter (server/index.ts / Vite dev)"]
+    Ext["External Consumers / MCPs (#29-#31)"] -->|"Bearer API Key / JWT"| Adapter
+    Adapter -->|"Web Standard Request/Response"| Router["Portable API Router (/api/*)"]
+    Router -->|"Auth + Validation + Rate Limit"| Auth["Auth & Role Guard (#61, #54)"]
+    Auth -->|"Scoped JWT / RPC"| SB["Supabase (GoTrue + PostgREST + RLS)"]
+    Adapter -.->|"Static SPA fallback"| Assets["dist/ Static Assets"]
+```
+
+### Hosting Options Evaluation ("Are we stuck with Cloudflare?")
+**No.** Only `env.ASSETS.fetch(request)` in `server/index.ts` is Cloudflare-specific; `functions/api/send-report.ts` already uses standard `Request`/`Response` and `fetch`.
+
+| Hosting Option | Where Endpoints Live | Pros | Trade-offs | Lock-in |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. Cloudflare Workers (Current)** | `server/index.ts` + `functions/api/*` (or a thin router like Hono) | Already wired in `wrangler.json`, `.github/workflows/deploy.yml`, and `deploy-staging.yml` (with Cloudflare Access); **same-origin** as SPA (no CORS preflight); edge-cached public reads; generous free tier. | V8 isolate runtime (no native Node.js TCP/FS modules; DB access goes via Supabase HTTP/Hyperdrive rather than raw `pg` unless configured); local dev currently mirrors `/api/*` in `vite.config.ts` or runs `wrangler dev`. | **Low** if handlers use Web Standard `Request`/`Response` (or Hono) instead of Cloudflare-specific APIs. |
-| **2. Supabase Edge Functions** | `supabase/functions/*` (Deno) | Co-located with Supabase Auth & Postgres; `supabase/config.toml` already configures `[edge_runtime]`; zero extra vendor beyond Supabase. | Different origin (`<ref>.supabase.co/functions/v1/*`) unless proxied through the Worker (adds CORS or proxy hop); Deno runtime quirks with some npm packages; separate staging/preview lifecycle from Cloudflare previews. | **Low–Medium** (Deno standard `Deno.serve` + `Request`/`Response`). |
-| **3. Dedicated Node/TS Backend** | Fly.io, Railway, Render, or Cloud Run (e.g., Hono on Node or Fastify) | Full Node.js ecosystem; direct `pg` / pooler connections (true multi-table SQL transactions without RPC boilerplate); zero edge-runtime limits. | Extra service to deploy, monitor, and secure; cross-origin CORS (unless fronted by Cloudflare); cold starts or baseline monthly container cost; staging preview automation must be rebuilt. | **Very Low** (standard Node container). |
-| **4. Serverless Meta-Framework / Vercel** | Vercel Functions (`/api/*`) or migrating SPA to React Router v7 / Next.js | Mature Node/Edge `/api/*` DX with zero custom `server/index.ts` wiring. | Requires migrating away from `wrangler.json`, `deploy.yml`, and Cloudflare Access staging previews (`deploy-staging.yml`). | **Low–Medium** (Vercel/framework conventions). |
+| **Cloudflare Workers (Recommended Now)** | `server/index.ts` + portable `api/` router | Already deployed (`wrangler.json`, `deploy.yml`, Cloudflare Access staging); same-origin (no CORS); edge caching. | V8 isolate (no raw Node `pg` without Hyperdrive); requires shared dev handler in `vite.config.ts`. | **Low** (with Web-Standard adapter) |
+| **Supabase Edge Functions** | `supabase/functions/*` (Deno) | Co-located with Postgres/Auth (`[edge_runtime]` in `config.toml`); zero extra vendor. | Cross-origin (`supabase.co/functions/v1/*`) unless proxied; Deno runtime quirks; separate preview deploy flow. | **Low–Medium** |
+| **Dedicated Node/TS Server** | Fly.io / Railway / Cloud Run | Full Node.js + direct `pg` pooler transactions; zero isolate limits. | Extra infra + monitoring + CORS/proxy setup + staging preview wiring. | **Very Low** |
+| **Vercel / Meta-Framework** | Vercel Functions (`/api/*`) | Native Node/Edge serverless functions alongside frontend. | Replaces `wrangler.json`, `deploy.yml`, and Cloudflare Access previews. | **Low–Medium** |
 
-### Recommendation: Start on Cloudflare Workers with a Portable Core
-Keep deployment on **Cloudflare Workers** today (zero new infra, same-origin `/api/*`, existing CI + Cloudflare Access staging previews), **but structure the code so moving to Node, Deno/Supabase Edge Functions, or Vercel later is a one-file adapter swap**:
-
-1. **Web-Standard Request/Response boundary:** Write route handlers against standard `Request` / `Response` (or a multi-runtime router like **Hono**, which runs unchanged on Cloudflare Workers, Node.js, Deno/Supabase Edge Functions, Bun, and Vercel).
-2. **Isolate runtime config (`AppEnv`):** Pass `env` (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `RESEND_API_KEY`, etc.) into a plain `createApp(env)` factory instead of reading Cloudflare-specific globals inside business logic.
-3. **Keep `server/index.ts` thin:** `server/index.ts` only delegates `/api/*` to the portable router and falls back to `env.ASSETS.fetch(request)` for SPA assets.
-4. **Shared dev middleware:** Point `vite.config.ts` dev middleware (or `wrangler dev`) at the same portable `/api/*` handler instead of duplicating logic like `vite.config.ts` currently does for `/api/send-report`.
+### Phased Rollout
+1. **Phase 1 — Auth & Profile (`#61`, Lowest Risk):** Introduce `GET /api/me` + shared `requireAuth()`, replacing the 2 `profiles` PostgREST calls and fixing `AuthContext` duplicate mount fetches.
+2. **Phase 2 — Public Scorecard Read (`#60`):** Introduce `GET /api/scorecards/:token`, collapsing the 3-request scorecard waterfall into 1 edge-cacheable call.
+3. **Phase 3 — Authenticated Reads:** Introduce `GET /api/history` and reference endpoints (`GET /api/tracks`, `/api/rubrics`, `/api/questions`).
+4. **Phase 4 — Transactional Writes & Lockdown:** Introduce `POST /api/evaluations` (atomic RPC/transaction), question/rubric mutations, and revoke direct `anon` PostgREST table access.
 
 ---
 
-## 3. Phase 1 Starting Point: Auth & Profile (`#61`)
+## 5. Detailed Design
 
-Auth & Profile has the fewest call sites (`2` total) and lowest migration risk, while establishing the shared auth middleware needed by every future endpoint (`#54`, `#60`, and Milestone 2 `#29`–`#31`).
+### 5.1 Portable Runtime & Module Layout
+Keep runtime-specific glue isolated at the edge entrypoint so the entire `/api/*` router runs identically in **Cloudflare Workers**, **Vite dev server**, **Node.js**, or **Deno/Supabase Edge Functions**:
 
-### Call Sites Replaced
-1. `src/contexts/AuthContext.tsx` (`L33-37`): `supabase.from('profiles').select(...)` (also fixes duplicate fetch on mount from `getSession()` + `onAuthStateChange` `INITIAL_SESSION`).
-2. `functions/api/send-report.ts` (`L81-89`): inline `fetch` to `/rest/v1/profiles`.
+```text
+api/                          # Runtime-agnostic Web Standard API core
+├── app.ts                    # createApiHandler(env) -> (Request) => Promise<Response>
+├── middleware/auth.ts        # requireAuth(), requireRole(['admin', 'interviewer'])
+├── routes/
+│   ├── me.ts                 # GET /api/me (Phase 1, #61)
+│   ├── send-report.ts        # POST /api/send-report (migrated from functions/api/)
+│   ├── scorecards.ts         # GET /api/scorecards/:token (Phase 2)
+│   └── evaluations.ts        # GET/POST /api/evaluations (Phases 3–4, shared with #29/#30)
+└── lib/supabase-rest.ts      # Typed Supabase Auth & PostgREST HTTP helpers
 
-### Proposed Contract: `GET /api/me`
-- **Auth:** `Authorization: Bearer <supabase_access_token>`
-- **Server Verification:**
-  1. Verify token with Supabase Auth (`/auth/v1/user`).
-  2. Fetch user's `profiles` row (`id, email, role, created_at`) server-side; **fail closed** (`401`/`403`/`500`) if missing or lookup fails.
+server/index.ts               # Thin Cloudflare Worker adapter (routes /api/* -> api/app.ts, else ASSETS)
+vite.config.ts                # Thin Vite dev middleware delegating /api/* -> api/app.ts
+```
+
+### 5.2 Phase 1 Request Flow: `GET /api/me` & Shared Auth (`#61`)
+
+```mermaid
+sequenceDiagram
+    actor User as Browser (React SPA)
+    participant AuthCtx as AuthContext.tsx
+    participant Worker as Cloudflare Worker (/api/me)
+    participant GoTrue as Supabase Auth (/auth/v1/user)
+    participant DB as Supabase Postgres (profiles + RLS)
+
+    User->>AuthCtx: App mounts / auth state resolves
+    Note over AuthCtx: Deduplicate getSession() & INITIAL_SESSION
+    AuthCtx->>Worker: GET /api/me (Authorization: Bearer JWT)
+    Worker->>GoTrue: GET /auth/v1/user (verify JWT)
+    alt Invalid or expired JWT
+        GoTrue-->>Worker: 401 Unauthorized
+        Worker-->>AuthCtx: 401 Unauthorized
+    else Valid JWT
+        GoTrue-->>Worker: 200 { id, email }
+        Worker->>DB: GET /rest/v1/profiles?id=eq.<id>&select=id,email,role,created_at
+        alt Profile lookup fails or empty
+            DB-->>Worker: Error / []
+            Worker-->>AuthCtx: 403 / 500 (Fail closed)
+        else Profile found
+            DB-->>Worker: 200 { id, email, role, created_at }
+            Worker-->>AuthCtx: 200 { user, profile, capabilities }
+        end
+    end
+```
+
+### 5.3 Phase 1 API Contract (`GET /api/me`)
+- **Headers:** `Authorization: Bearer <supabase_access_token>`
 - **Response (`200 OK`):**
   ```json
   {
     "user": { "id": "uuid", "email": "user@example.com" },
-    "profile": { "id": "uuid", "email": "user@example.com", "role": "admin", "created_at": "..." },
+    "profile": {
+      "id": "uuid",
+      "email": "user@example.com",
+      "role": "admin",
+      "created_at": "2026-11-13T00:00:00Z"
+    },
     "capabilities": {
       "canGrade": true,
       "canManageQuestions": true,
@@ -57,12 +140,17 @@ Auth & Profile has the fewest call sites (`2` total) and lowest migration risk, 
     }
   }
   ```
-  *(Supports upcoming `interviewer` role tiering `ADMIN > INTERVIEWER > CANDIDATE` from [#25](https://github.com/karkir0003/mocksignal/issues/25).)*
+- **Role Tiering Compatibility (`#25`):** Centralizing `capabilities` on the server ensures `ADMIN > INTERVIEWER > CANDIDATE` rules are computed in one place (used by `GET /api/me`, `POST /api/send-report`, and future `/api/*` handlers).
 
----
+### 5.4 Complete PostgREST Call-Site Migration Map (16 Call Sites)
 
-## 4. Planned Follow-Up Phases (Milestone 4)
-1. **Phase 1 (Low risk):** `GET /api/me` + shared `requireAuth()` middleware ([#61](https://github.com/karkir0003/mocksignal/issues/61)).
-2. **Phase 2 (Read-only public):** `GET /api/scorecards/:token` replacing the 3-call scorecard waterfall (`#60`).
-3. **Phase 3 (Read-only authenticated):** `GET /api/history` and reference data (`GET /api/tracks`, `/api/rubrics`, `/api/questions`).
-4. **Phase 4 (Transactional writes & lockdown):** `POST /api/evaluations` (atomic candidate + optional question + evaluation + scores), question/rubric mutations, and revoking direct browser/anon PostgREST access.
+| Flow | Current PostgREST Call Site | Target API Endpoint | Phase |
+| :--- | :--- | :--- | :--- |
+| **Auth / Profile** | `src/contexts/AuthContext.tsx` (`L33-37`: `profiles`) | `GET /api/me` | Phase 1 (`#61`) |
+| **Auth / Profile** | `functions/api/send-report.ts` (`L81-89`: `profiles`) | Shared `requireAuth()` middleware | Phase 1 (`#61`, `#54`) |
+| **Public Scorecard** | `src/pages/PublicScorecardPage.tsx` (`L165`, `L166-170`, `L182-188`: `get_evaluation_by_token`, `interview_types`, `rubric_criteria`) | `GET /api/scorecards/:token` | Phase 2 (`#60`) |
+| **History** | `src/pages/CandidateHistoryPage.tsx` (`L70-81`: `evaluations`) | `GET /api/history` | Phase 3 (`#60`) |
+| **Admin Load** | `src/pages/AdminDashboardPage.tsx` (`L49-78`: `interview_types`, `rubric_criteria`, `questions`, `evaluations`) | `GET /api/tracks`, `/api/rubrics`, `/api/questions`, `/api/evaluations` | Phase 3 (`#60`) |
+| **Grading Write** | `src/components/admin/GradingFormTab.tsx` (`L251-320`: `candidates`, `questions`, `evaluations`, `evaluation_scores`) | `POST /api/evaluations` (atomic transaction) | Phase 4 (`#60`, `#30`) |
+| **Question Bank** | `src/components/admin/QuestionBankTab.tsx` (`L59-100`: `questions` insert/delete/archive) | `POST / DELETE /api/questions/:id` | Phase 4 (`#60`) |
+| **Rubric Studio** | `src/components/admin/RubricStudioTab.tsx` (`L120-126`: `rubric_criteria` update) | `PATCH /api/rubrics/:id` | Phase 4 (`#60`) |
