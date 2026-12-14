@@ -32,3 +32,4 @@ Bug investigations, regressions, and root-cause fix specifications:
 Local environment tooling, staging environments, CI/CD, and test automation:
 - [STAGING_PREVIEW_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/devex/STAGING_PREVIEW_SPEC.md) — Ephemeral Cloudflare Worker preview deployments with Zero Trust Access and isolated staging database lifecycle.
 - [LOCAL_SUPABASE_MIGRATION_TESTING.md](./devex/LOCAL_SUPABASE_MIGRATION_TESTING.md) — Repeatable step-by-step workflow for creating, testing, and verifying local Supabase data migrations alongside `seed.sql`.
+- [HONO_API_GUIDE.md](./devex/HONO_API_GUIDE.md) — Mental model for Hono routing, nested `/api/v1/*` sub-routers, `Bindings`, and adding new Worker API endpoints.
