@@ -62,7 +62,19 @@ flowchart LR
 | **Supabase Edge Functions** | `supabase/functions/*` (Deno) | Co-located with Postgres/Auth (`[edge_runtime]` in `config.toml`); zero extra vendor. | Cross-origin (`supabase.co/functions/v1/*`) unless proxied; Deno runtime quirks; separate preview deploy flow. | **Low–Medium** |
 | **Vercel / Meta-Framework** | Vercel Functions (`/api/*`) | Native Node/Edge serverless functions alongside frontend. | Replaces `wrangler.json`, `deploy.yml`, and Cloudflare Access previews. | **Low–Medium** |
 
-> **Decision:** Keep all `/api/*` endpoints on **Cloudflare Workers** (`functions/api/*.ts` + `server/index.ts`) so the SPA and API live in one place at zero extra hosting cost, since our workload is primarily lightweight DB reads, `POST /api/send-report`, and `GET /api/scorecards/:token`.
+### Decision: Cloudflare Workers (`functions/api/*.ts` + `server/index.ts`)
+
+**Why Cloudflare Workers today:**
+- **Single place & zero extra cost:** The SPA (`./dist`) and API (`/api/*`) already deploy together via `wrangler.json`, `deploy.yml`, and `deploy-staging.yml` (including Cloudflare Access preview gating) on the Workers Free plan.
+- **Same-origin simplicity:** Frontend `/api/*` calls avoid CORS setup and extra proxy hops.
+- **Workload fit:** MockSignal's routes (`GET /api/me`, `GET /api/scorecards/:token`, `POST /api/send-report`) are lightweight, I/O-bound reads/forwards (< 1–2 ms CPU time).
+
+**Known limitations & pivot triggers:**
+If we hit any of the following thresholds, we will pivot away from the Workers Free runtime:
+1. **CPU ceiling (10 ms CPU / invocation on Free):** Heavy synchronous compute (e.g., server-side PDF scorecard exports or large transcript processing for #4) cannot fit in 10 ms CPU. *Pivot:* Upgrade to Workers Paid ($5/mo for 30s+ CPU) or offload heavy jobs to a Node service/queue.
+2. **V8 isolate / non-Node runtime:** Standard Express middleware, native Node binaries, and direct `pg` connection pools don't run natively without Hyperdrive or shims. *Pivot:* Wrap our standard `Request`/`Response` handlers inside an Express/Node service (Fly.io, Railway, Render, or Cloud Run) if Milestone 2 (#29–#31) or complex SQL transactions require full Node/ORM tooling.
+3. **Subrequest cap (50 subrequests on Free) & edge-to-DB geographic hops:** Chaining many sequential Supabase HTTP calls from a distant edge POP adds wall-clock latency. *Pivot:* Collapse reads into single Postgres RPCs, or move the API into the same region as Supabase (Supabase Edge Functions or a same-region Node container).
+4. **Local dev parity:** `vite.config.ts` dev middleware must invoke the exact same `functions/api/*.ts` handlers (or run via `wrangler dev`) so local behavior never drifts from production.
 
 ### Phased Rollout
 1. **Phase 1 — Auth & Profile (`#61`, Lowest Risk):** Introduce `GET /api/me` + shared `requireAuth()`, replacing the 2 `profiles` PostgREST calls and fixing `AuthContext` duplicate mount fetches.
