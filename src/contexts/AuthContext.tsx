@@ -58,6 +58,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (!res.ok) {
           console.warn('Error fetching profile:', res.status);
+          if (res.status === 401 && isActive()) {
+            lastLoadedTokenRef.current = null;
+            inFlightFetchRef.current = null;
+            setSession(null);
+            setUser(null);
+            setProfile(null);
+            void supabase.auth.signOut({ scope: 'local' });
+          }
           return;
         }
 

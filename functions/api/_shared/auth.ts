@@ -74,7 +74,7 @@ export async function verifyBearerAuth(
     return {
       ok: false,
       status: 500,
-      error: 'Server configuration error: missing Supabase credentials',
+      error: 'Internal server error',
     };
   }
 
@@ -87,10 +87,24 @@ export async function verifyBearerAuth(
     });
 
     if (!userRes.ok) {
+      if (userRes.status === 401) {
+        return {
+          ok: false,
+          status: 401,
+          error: 'Unauthorized: invalid Supabase token',
+        };
+      }
+      if (userRes.status === 403) {
+        return {
+          ok: false,
+          status: 403,
+          error: 'Forbidden: user account is not permitted',
+        };
+      }
       return {
         ok: false,
-        status: 401,
-        error: 'Unauthorized: invalid Supabase token',
+        status: 502,
+        error: 'Upstream authentication service error',
       };
     }
 
@@ -151,11 +165,11 @@ export async function verifyBearerAuth(
         capabilities: computeCapabilities(profile.role),
       },
     };
-  } catch (err: unknown) {
+  } catch {
     return {
       ok: false,
       status: 500,
-      error: err instanceof Error ? err.message : 'Authentication verification failed',
+      error: 'Authentication verification failed',
     };
   }
 }
@@ -166,6 +180,9 @@ export async function verifyBearerAuth(
 export const requireAuth = createMiddleware<WorkerHonoEnv>(async (c, next) => {
   const result = await verifyBearerAuth(c.req.raw, c.env);
   if (!result.ok) {
+    if (result.status === 401) {
+      c.header('WWW-Authenticate', 'Bearer');
+    }
     return c.json({ error: result.error }, result.status);
   }
 

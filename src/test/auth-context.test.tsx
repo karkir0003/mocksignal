@@ -164,4 +164,38 @@ describe('AuthContext', () => {
     expect(screen.getByTestId('profile-role').textContent).toBe('none');
     expect(screen.getByTestId('can-grade').textContent).toBe('false');
   });
+
+  it('clears stale session and signs out locally when /api/v1/auth/profile returns 401', async () => {
+    const staleSession = {
+      access_token: 'stale-token',
+      user: { id: 'user-1', email: 'stale@example.com' },
+    };
+
+    mockGetSession.mockResolvedValue({ data: { session: staleSession }, error: null });
+    mockOnAuthStateChange.mockImplementation(() => ({
+      data: { subscription: { unsubscribe: vi.fn() } },
+    }));
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'Unauthorized: invalid Supabase token' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    render(
+      <AuthProvider>
+        <TestConsumer />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('loading').textContent).toBe('false');
+    });
+
+    expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(screen.getByTestId('has-session').textContent).toBe('false');
+    expect(screen.getByTestId('user-email').textContent).toBe('none');
+    expect(screen.getByTestId('profile-role').textContent).toBe('none');
+  });
 });

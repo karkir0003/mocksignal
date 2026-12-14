@@ -92,6 +92,33 @@ describe('GET /api/v1/auth/profile', () => {
       testEnv,
     );
     expect(res.status).toBe(401);
+    expect(res.headers.get('WWW-Authenticate')).toBe('Bearer');
+  });
+
+  it('returns 502 when upstream Supabase Auth service returns a 5xx outage and 403 when auth rejects account with 403', async () => {
+    mockSupabaseResponses({
+      userResponse: new Response('Service Unavailable', { status: 503 }),
+    });
+
+    const outageRes = await apiApp.request(
+      '/api/v1/auth/profile',
+      { headers: { Authorization: 'Bearer valid-token' } },
+      testEnv,
+    );
+    expect(outageRes.status).toBe(502);
+
+    vi.restoreAllMocks();
+    mockSupabaseResponses({
+      userResponse: new Response(JSON.stringify({ msg: 'User is banned' }), { status: 403 }),
+    });
+
+    const forbiddenRes = await apiApp.request(
+      '/api/v1/auth/profile',
+      { headers: { Authorization: 'Bearer banned-user-token' } },
+      testEnv,
+    );
+    expect(forbiddenRes.status).toBe(403);
+    expect(forbiddenRes.headers.get('WWW-Authenticate')).toBeNull();
   });
 
   it('returns 500 when Supabase env configuration is missing', async () => {
@@ -318,4 +345,35 @@ describe('POST /api/send-report auth tiering', () => {
       expect(body.simulated).toBe(true);
     },
   );
+
+  it('returns 400 on malformed JSON body', async () => {
+    mockSupabaseResponses({
+      profileResponse: new Response(
+        JSON.stringify([
+          {
+            id: 'user-1',
+            email: 'admin@example.com',
+            role: 'admin',
+            created_at: '2026-01-01T00:00:00Z',
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    });
+
+    const res = await apiApp.request(
+      '/api/send-report',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer admin-token',
+          'Content-Type': 'application/json',
+        },
+        body: '{invalid-json',
+      },
+      testEnv,
+    );
+
+    expect(res.status).toBe(400);
+  });
 });

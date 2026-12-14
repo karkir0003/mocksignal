@@ -33,9 +33,13 @@ export const onRequestPost = async (context: {
   // 1. Verify JWT and caller role fail-closed (admins and interviewers only)
   const auth = await verifyBearerAuth(request, env);
   if (!auth.ok) {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (auth.status === 401) {
+      headers['WWW-Authenticate'] = 'Bearer';
+    }
     return new Response(JSON.stringify({ error: auth.error }), {
       status: auth.status,
-      headers: { 'Content-Type': 'application/json' },
+      headers,
     });
   }
 
@@ -47,8 +51,17 @@ export const onRequestPost = async (context: {
   }
 
   // 2. Parse and validate body
+  let body: Partial<SendReportPayload>;
   try {
-    const body = (await request.json()) as Partial<SendReportPayload>;
+    body = (await request.json()) as Partial<SendReportPayload>;
+  } catch {
+    return new Response(JSON.stringify({ error: 'Invalid JSON request body' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  try {
     const { candidateEmail, candidateName, interviewTypeName, questionTitle, publicToken } = body;
 
     if (!candidateEmail || !publicToken || !candidateName) {
