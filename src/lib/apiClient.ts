@@ -1,5 +1,3 @@
-import { trackEvent } from './analytics';
-
 /**
  * Extracts numeric `dur` timings (in ms) from an HTTP `Server-Timing` header.
  * Maps `total` -> `server_ms` and named timers -> `<name>_ms`.
@@ -32,8 +30,29 @@ export function parseServerTiming(header: string | null): Record<string, number>
 }
 
 /**
+ * Queues a GA4 `api_request_timed` event via `window.gtag('event', ...)` (using the standard
+ * `Arguments` dataLayer wrapper if `window.gtag` is not yet initialized) rather than pushing
+ * a plain `{ event: ... }` object directly onto `window.dataLayer`.
+ */
+function dispatchApiTimingEvent(params: Record<string, unknown>): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  if (typeof window.gtag !== 'function') {
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function gtag() {
+      // eslint-disable-next-line prefer-rest-params
+      window.dataLayer?.push(arguments);
+    };
+  }
+
+  window.gtag('event', 'api_request_timed', params);
+}
+
+/**
  * Wraps `fetch()` for internal Worker API endpoints and emits an anonymized
- * `api_request_timed` GA4/GTM event using the static route template (never tokens or PII).
+ * `api_request_timed` GA4 event using the static route template (never tokens or PII).
  *
  * All emitted timing fields (`duration_ms`, `server_ms`, `<timer>_ms`) are in milliseconds (ms),
  * where `duration_ms - server_ms` approximates browser-to-edge network latency.
@@ -51,10 +70,10 @@ export async function fetchApi(
 
   try {
     const res = init ? await fetch(url, init) : await fetch(url);
-    const serverMetrics = parseServerTiming(res.headers.get('Server-Timing'));
+    const serverMetrics = parseServerTiming(res.headers?.get?.('Server-Timing') ?? null);
 
-    trackEvent('api_request_timed', {
-      endpoint: routePattern,
+    dispatchApiTimingEvent({
+      route: routePattern,
       method,
       status: res.status,
       ok: res.ok,
@@ -64,8 +83,8 @@ export async function fetchApi(
 
     return res;
   } catch (err) {
-    trackEvent('api_request_timed', {
-      endpoint: routePattern,
+    dispatchApiTimingEvent({
+      route: routePattern,
       method,
       status: 0,
       ok: false,
