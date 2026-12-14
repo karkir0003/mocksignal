@@ -45,12 +45,12 @@ Place a **portable Web-Standard API layer (`/api/*`)** in front of Supabase, hos
 
 ```mermaid
 flowchart LR
-    SPA["React SPA (Vite)"] -->|"Same-origin /api/*"| Adapter["Runtime Adapter (server/index.ts / Vite dev)"]
-    Ext["External Consumers / MCPs (#29-#31)"] -->|"Bearer API Key / JWT"| Adapter
+    SPA["React SPA (Vite)"] -->|"Same-origin /api/*"| Adapter["Runtime Adapter (server/index.ts and Vite dev)"]
+    Ext["External Consumers / MCPs (Issues 29-31)"] -->|"Bearer API Key or JWT"| Adapter
     Adapter -->|"Web Standard Request/Response"| Router["Portable API Router (/api/*)"]
-    Router -->|"Auth + Validation + Rate Limit"| Auth["Auth & Role Guard (#61, #54)"]
-    Auth -->|"Scoped JWT / RPC"| SB["Supabase (GoTrue + PostgREST + RLS)"]
-    Adapter -.->|"Static SPA fallback"| Assets["dist/ Static Assets"]
+    Router -->|"Auth, Validation, Rate Limit"| Auth["Auth and Role Guard (Issues 61, 54)"]
+    Auth -->|"Scoped JWT / RPC"| SB["Supabase (GoTrue, PostgREST, RLS)"]
+    Adapter -.->|"Static SPA fallback"| Assets["dist Static Assets"]
 ```
 
 ### Hosting Options Evaluation ("Are we stuck with Cloudflare?")
@@ -96,27 +96,27 @@ vite.config.ts                # Thin Vite dev middleware delegating /api/* -> ap
 ```mermaid
 sequenceDiagram
     actor User as Browser (React SPA)
-    participant AuthCtx as AuthContext.tsx
+    participant AuthCtx as AuthContext
     participant Worker as Cloudflare Worker (/api/me)
     participant GoTrue as Supabase Auth (/auth/v1/user)
     participant DB as Supabase Postgres (profiles + RLS)
 
-    User->>AuthCtx: App mounts / auth state resolves
-    Note over AuthCtx: Deduplicate getSession() & INITIAL_SESSION
-    AuthCtx->>Worker: GET /api/me (Authorization: Bearer JWT)
-    Worker->>GoTrue: GET /auth/v1/user (verify JWT)
+    User->>AuthCtx: App mounts or auth state resolves
+    Note over AuthCtx: Deduplicate getSession and INITIAL_SESSION
+    AuthCtx->>Worker: GET /api/me with Bearer JWT
+    Worker->>GoTrue: GET /auth/v1/user to verify JWT
     alt Invalid or expired JWT
         GoTrue-->>Worker: 401 Unauthorized
         Worker-->>AuthCtx: 401 Unauthorized
     else Valid JWT
-        GoTrue-->>Worker: 200 { id, email }
-        Worker->>DB: GET /rest/v1/profiles?id=eq.<id>&select=id,email,role,created_at
+        GoTrue-->>Worker: 200 user id and email
+        Worker->>DB: GET /rest/v1/profiles filtered by user id
         alt Profile lookup fails or empty
-            DB-->>Worker: Error / []
-            Worker-->>AuthCtx: 403 / 500 (Fail closed)
+            DB-->>Worker: Error or empty list
+            Worker-->>AuthCtx: 403 or 500 Fail closed
         else Profile found
-            DB-->>Worker: 200 { id, email, role, created_at }
-            Worker-->>AuthCtx: 200 { user, profile, capabilities }
+            DB-->>Worker: 200 profile row
+            Worker-->>AuthCtx: 200 user, profile, and capabilities
         end
     end
 ```
