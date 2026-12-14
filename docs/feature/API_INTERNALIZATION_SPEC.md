@@ -57,10 +57,12 @@ flowchart LR
 
 | Hosting Option | Where Endpoints Live | Pros | Trade-offs | Lock-in |
 | :--- | :--- | :--- | :--- | :--- |
-| **Cloudflare Workers (Recommended Now)** | `server/index.ts` + `functions/api/*.ts` | Already deployed (`wrangler.json`, `deploy.yml`, Cloudflare Access staging); same-origin (no CORS); zero extra infra or framework. | V8 isolate (10 ms CPU cap on Free plan, though `fetch` I/O wait is free; no raw Node `pg` without Hyperdrive); local Vite dev must invoke the same handlers. | **Low** (handlers use standard `Request`/`Response`) |
+| **Cloudflare Workers (Chosen)** | `server/index.ts` + `functions/api/*.ts` | Already deployed (`wrangler.json`, `deploy.yml`, Cloudflare Access staging); same-origin (no CORS); zero extra infra, cost, or framework. | V8 isolate (10 ms CPU cap on Free plan, though `fetch` I/O wait is free; no raw Node `pg` without Hyperdrive); local Vite dev must invoke the same handlers. | **Low** (handlers use standard `Request`/`Response`) |
 | **Express / Dedicated Node Server** | Fly.io / Railway / Render / Cloud Run | Familiar Express routing + full Node.js ecosystem + direct `pg` pooler transactions. | Cannot run natively on Cloudflare Workers; requires hosting/securing a separate server (or migrating static `./dist` off Cloudflare) and rebuilding staging previews. | **Very Low** |
 | **Supabase Edge Functions** | `supabase/functions/*` (Deno) | Co-located with Postgres/Auth (`[edge_runtime]` in `config.toml`); zero extra vendor. | Cross-origin (`supabase.co/functions/v1/*`) unless proxied; Deno runtime quirks; separate preview deploy flow. | **Low–Medium** |
 | **Vercel / Meta-Framework** | Vercel Functions (`/api/*`) | Native Node/Edge serverless functions alongside frontend. | Replaces `wrangler.json`, `deploy.yml`, and Cloudflare Access previews. | **Low–Medium** |
+
+> **Decision:** Keep all `/api/*` endpoints on **Cloudflare Workers** (`functions/api/*.ts` + `server/index.ts`) so the SPA and API live in one place at zero extra hosting cost, since our workload is primarily lightweight DB reads, `POST /api/send-report`, and `GET /api/scorecards/:token`.
 
 ### Phased Rollout
 1. **Phase 1 — Auth & Profile (`#61`, Lowest Risk):** Introduce `GET /api/me` + shared `requireAuth()`, replacing the 2 `profiles` PostgREST calls and fixing `AuthContext` duplicate mount fetches.
