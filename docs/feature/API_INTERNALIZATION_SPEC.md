@@ -44,11 +44,11 @@ Use our existing **Cloudflare Workers** setup (`server/index.ts` + `functions/ap
 
 ```mermaid
 flowchart LR
-    SPA["React SPA (Vite)"] -->|"Same-origin /api/v1/*"| CF["Cloudflare Edge (WAF and Rate Limiting)"]
-    Ext["External Consumers / MCPs (Issues 29-31)"] -->|"Bearer API Key or JWT"| CF
-    CF -->|"Web Standard Request/Response"| Worker["functions/api/v1/*.ts (Auth, Validation, Query Control)"]
-    Worker -->|"Verified JWT or Server Secret"| SB["Supabase (Postgres + RLS)"]
-    CF -.->|"Static SPA fallback"| Assets["dist Static Assets"]
+    SPA["React SPA (Vite)"] -->|"Same-origin /api/v1/*"| Edge["Cloudflare Edge (run_worker_first, WAF) or Vite Dev"]
+    Ext["External Consumers / MCPs (Issues 29-31)"] -->|"Bearer API Key or JWT"| Edge
+    Edge -->|"/api/* -> server/index.ts"| Hono["Hono App (functions/api/app.ts)"]
+    Hono -->|"Middleware + v1 Routes (Auth, Validation, Query Control)"| SB["Supabase (GoTrue, PostgREST, RLS)"]
+    Edge -.->|"Asset-first or env.ASSETS fallback"| Assets["dist Static Assets"]
 ```
 
 ### How Cloudflare Enforces Endpoint Security (Beyond RLS)
@@ -98,26 +98,26 @@ vite.config.ts             # Dev middleware invoking apiApp.fetch() locally
 sequenceDiagram
     actor User as Browser (React SPA)
     participant AuthCtx as AuthContext
-    participant Worker as Cloudflare Worker (/api/v1/auth/profile)
+    participant Hono as Hono API (server/index.ts -> app.ts)
     participant GoTrue as Supabase Auth (/auth/v1/user)
     participant DB as Supabase Postgres (profiles + RLS)
 
     User->>AuthCtx: App mounts or auth state resolves
     Note over AuthCtx: Deduplicate getSession and INITIAL_SESSION
-    AuthCtx->>Worker: GET /api/v1/auth/profile with Bearer JWT
-    Worker->>GoTrue: GET /auth/v1/user to verify JWT
+    AuthCtx->>Hono: GET /api/v1/auth/profile with Bearer JWT
+    Hono->>GoTrue: GET /auth/v1/user in requireAuth middleware
     alt Invalid or expired JWT
-        GoTrue-->>Worker: 401 Unauthorized
-        Worker-->>AuthCtx: 401 Unauthorized
+        GoTrue-->>Hono: 401 Unauthorized
+        Hono-->>AuthCtx: 401 Unauthorized
     else Valid JWT
-        GoTrue-->>Worker: 200 user id and email
-        Worker->>DB: GET /rest/v1/profiles filtered by user id
+        GoTrue-->>Hono: 200 user id and email
+        Hono->>DB: GET /rest/v1/profiles filtered by user id
         alt Profile lookup fails or empty
-            DB-->>Worker: Error or empty list
-            Worker-->>AuthCtx: 403 or 500 Fail closed
+            DB-->>Hono: Error or empty list
+            Hono-->>AuthCtx: 403 or 502 Fail closed
         else Profile found
-            DB-->>Worker: 200 profile row
-            Worker-->>AuthCtx: 200 user, profile, and capabilities
+            DB-->>Hono: 200 profile row
+            Hono-->>AuthCtx: 200 user, profile, and capabilities
         end
     end
 ```
