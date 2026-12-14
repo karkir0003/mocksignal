@@ -375,10 +375,10 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
 
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
-        '/api/send-report',
+        '/api/v1/reports',
         expect.objectContaining({
           method: 'POST',
-          body: expect.stringContaining('alex@example.com'),
+          body: JSON.stringify({ evaluationId: 'eval-123' }),
         })
       );
     });

@@ -9,8 +9,7 @@ import {
 import type { PublicScorecard } from '../../../src/types';
 import { getSupabaseConfig, type WorkerApiEnv } from '../_shared/env';
 import { fetchSupabaseJson } from '../_shared/supabase';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { isValidUuid } from '../_shared/validation';
 
 export const scorecardRoutes = new Hono<{ Bindings: WorkerApiEnv }>();
 
@@ -24,7 +23,7 @@ export const scorecardRoutes = new Hono<{ Bindings: WorkerApiEnv }>();
  */
 scorecardRoutes.get('/:token', async (c) => {
   const token = c.req.param('token')?.trim();
-  if (!token || !UUID_REGEX.test(token)) {
+  if (!isValidUuid(token)) {
     return c.json({ error: 'Invalid scorecard token' }, 400);
   }
 
