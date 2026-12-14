@@ -32,8 +32,8 @@ Moving internal data access behind well-defined `/api/*` endpoints yields five c
 1. **Migration & testing surface across 16 call sites:** All existing `supabase.from(...)` callers and their Vitest mocks (`scorecard-rubrics.test.tsx`, `candidate-history.test.tsx`, `grading-validation.test.tsx`, `utm-tracking.test.tsx`) must migrate incrementally without regressions.
 2. **Local development parity:** Today `vite.config.ts` duplicates `/api/send-report` in custom dev middleware; adding more `/api/*` routes risks drift between local Vite dev (`yarn dev:local`) and production unless dev routes import the exact same portable API handler.
 3. **Runtime constraints & latency:**
-   - **Cloudflare Workers** run in V8 isolates (no raw Node TCP `pg` driver without Hyperdrive), so without Hyperdrive the Worker still talks to Supabase over HTTP—meaning multi-step writes still need a Postgres RPC for true SQL atomicity.
-   - **Alternative hosts** (Supabase Edge Functions, Fly.io/Railway, Vercel) introduce either cross-origin CORS/proxy hops or a second deployment + staging-preview pipeline alongside `wrangler.json`.
+   - **Cloudflare Workers CPU vs. wall-clock latency:** The Workers Free plan limits requests to **10 ms of CPU execution time** (not 10 ms of wall-clock/network latency). Time spent awaiting `fetch(...)` to Supabase or Resend does not count toward CPU time—only JS execution (JSON parsing, validation, formatting), which is typically under 1–2 ms for these routes. However, **geographic hop latency** still applies: if an edge POP is far from the Supabase Postgres region, sequential `fetch` calls add wall-clock latency, making single-call RPC aggregation (`GET /api/scorecards/:token`) important. Heavy CPU work (e.g., PDF generation) would require upgrading ($5/mo for 30s+ CPU) or offloading.
+   - **Alternative hosts** (Express on Fly.io/Railway/Render, Supabase Edge Functions, Vercel) introduce either cross-origin CORS/proxy hops or a second deployment + staging-preview pipeline alongside `wrangler.json`.
 4. **Auth token forwarding & RLS preservation:** If the API layer switches blindly to a `service_role` key, a bug in an API handler could bypass RLS entirely; endpoints should forward the caller's Bearer JWT to Supabase (preserving RLS) and use `service_role` only where strictly required.
 
 ---
@@ -41,26 +41,25 @@ Moving internal data access behind well-defined `/api/*` endpoints yields five c
 ## 4. High-Level Approach
 
 ### Architectural Shift
-Place a **portable Web-Standard API layer (`/api/*`)** in front of Supabase, hosted on **Cloudflare Workers** today via `server/index.ts` (same-origin, already wired in `deploy.yml` and `deploy-staging.yml`), while keeping handlers decoupled from Cloudflare bindings so the runtime can be swapped later without rewriting business logic.
+Place a **lightweight, Web-Standard API layer (`/api/*`)** in front of Supabase using MockSignal's existing `functions/api/*.ts` + `server/index.ts` setup on **Cloudflare Workers** (same-origin, already wired in `deploy.yml` and `deploy-staging.yml`), without introducing an extra framework or separate Express server unless we outgrow it.
 
 ```mermaid
 flowchart LR
-    SPA["React SPA (Vite)"] -->|"Same-origin /api/*"| Adapter["Runtime Adapter (server/index.ts and Vite dev)"]
-    Ext["External Consumers / MCPs (Issues 29-31)"] -->|"Bearer API Key or JWT"| Adapter
-    Adapter -->|"Web Standard Request/Response"| Router["Portable API Router (/api/*)"]
-    Router -->|"Auth, Validation, Rate Limit"| Auth["Auth and Role Guard (Issues 61, 54)"]
-    Auth -->|"Scoped JWT / RPC"| SB["Supabase (GoTrue, PostgREST, RLS)"]
-    Adapter -.->|"Static SPA fallback"| Assets["dist Static Assets"]
+    SPA["React SPA (Vite)"] -->|"Same-origin /api/*"| Entry["server/index.ts and Vite dev"]
+    Ext["External Consumers / MCPs (Issues 29-31)"] -->|"Bearer API Key or JWT"| Entry
+    Entry -->|"Web Standard Request/Response"| Handlers["functions/api/*.ts Handlers"]
+    Handlers -->|"Shared Auth Helper (Issues 61, 54)"| SB["Supabase (GoTrue, PostgREST, RLS)"]
+    Entry -.->|"Static SPA fallback"| Assets["dist Static Assets"]
 ```
 
-### Hosting Options Evaluation ("Are we stuck with Cloudflare?")
+### Hosting Options Evaluation ("Are we stuck with Cloudflare? Why not Express?")
 **No.** Only `env.ASSETS.fetch(request)` in `server/index.ts` is Cloudflare-specific; `functions/api/send-report.ts` already uses standard `Request`/`Response` and `fetch`.
 
 | Hosting Option | Where Endpoints Live | Pros | Trade-offs | Lock-in |
 | :--- | :--- | :--- | :--- | :--- |
-| **Cloudflare Workers (Recommended Now)** | `server/index.ts` + portable `api/` router | Already deployed (`wrangler.json`, `deploy.yml`, Cloudflare Access staging); same-origin (no CORS); edge caching. | V8 isolate (no raw Node `pg` without Hyperdrive); requires shared dev handler in `vite.config.ts`. | **Low** (with Web-Standard adapter) |
+| **Cloudflare Workers (Recommended Now)** | `server/index.ts` + `functions/api/*.ts` | Already deployed (`wrangler.json`, `deploy.yml`, Cloudflare Access staging); same-origin (no CORS); zero extra infra or framework. | V8 isolate (10 ms CPU cap on Free plan, though `fetch` I/O wait is free; no raw Node `pg` without Hyperdrive); local Vite dev must invoke the same handlers. | **Low** (handlers use standard `Request`/`Response`) |
+| **Express / Dedicated Node Server** | Fly.io / Railway / Render / Cloud Run | Familiar Express routing + full Node.js ecosystem + direct `pg` pooler transactions. | Cannot run natively on Cloudflare Workers; requires hosting/securing a separate server (or migrating static `./dist` off Cloudflare) and rebuilding staging previews. | **Very Low** |
 | **Supabase Edge Functions** | `supabase/functions/*` (Deno) | Co-located with Postgres/Auth (`[edge_runtime]` in `config.toml`); zero extra vendor. | Cross-origin (`supabase.co/functions/v1/*`) unless proxied; Deno runtime quirks; separate preview deploy flow. | **Low–Medium** |
-| **Dedicated Node/TS Server** | Fly.io / Railway / Cloud Run | Full Node.js + direct `pg` pooler transactions; zero isolate limits. | Extra infra + monitoring + CORS/proxy setup + staging preview wiring. | **Very Low** |
 | **Vercel / Meta-Framework** | Vercel Functions (`/api/*`) | Native Node/Edge serverless functions alongside frontend. | Replaces `wrangler.json`, `deploy.yml`, and Cloudflare Access previews. | **Low–Medium** |
 
 ### Phased Rollout
@@ -73,23 +72,23 @@ flowchart LR
 
 ## 5. Detailed Design
 
-### 5.1 Portable Runtime & Module Layout
-Keep runtime-specific glue isolated at the edge entrypoint so the entire `/api/*` router runs identically in **Cloudflare Workers**, **Vite dev server**, **Node.js**, or **Deno/Supabase Edge Functions**:
+### 5.1 Minimal Module Layout (Zero Extra Framework)
+Keep using MockSignal's existing `functions/api/` + `server/index.ts` pattern—plain TypeScript functions taking `(request, env)` and returning a standard `Response`:
 
 ```text
-api/                          # Runtime-agnostic Web Standard API core
-├── app.ts                    # createApiHandler(env) -> (Request) => Promise<Response>
-├── middleware/auth.ts        # requireAuth(), requireRole(['admin', 'interviewer'])
-├── routes/
-│   ├── me.ts                 # GET /api/me (Phase 1, #61)
-│   ├── send-report.ts        # POST /api/send-report (migrated from functions/api/)
-│   ├── scorecards.ts         # GET /api/scorecards/:token (Phase 2)
-│   └── evaluations.ts        # GET/POST /api/evaluations (Phases 3–4, shared with #29/#30)
-└── lib/supabase-rest.ts      # Typed Supabase Auth & PostgREST HTTP helpers
+functions/api/
+├── _shared/
+│   └── auth.ts               # requireAuth(request, env) -> { user, profile, capabilities }
+├── me.ts                     # GET /api/me (Phase 1, #61)
+├── send-report.ts            # POST /api/send-report (uses shared requireAuth)
+├── scorecards.ts             # GET /api/scorecards/:token (Phase 2)
+└── evaluations.ts            # GET/POST /api/evaluations (Phases 3–4, shared with #29/#30)
 
-server/index.ts               # Thin Cloudflare Worker adapter (routes /api/* -> api/app.ts, else ASSETS)
-vite.config.ts                # Thin Vite dev middleware delegating /api/* -> api/app.ts
+server/index.ts               # Dispatches /api/* routes to functions/api/*, else env.ASSETS.fetch(request)
+vite.config.ts                # Dev middleware invoking the exact same handlers locally
 ```
+
+*(If we ever migrate to Express on Node later, each handler can be wrapped in a 5-line Express adapter without rewriting business logic.)*
 
 ### 5.2 Phase 1 Request Flow: `GET /api/me` & Shared Auth (`#61`)
 
