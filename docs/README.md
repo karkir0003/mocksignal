@@ -17,7 +17,7 @@ Product capabilities, user-facing flows, and core interview evaluation specifica
 - [CANDIDATE_EVALUATION_HISTORY_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/feature/CANDIDATE_EVALUATION_HISTORY_SPEC.md) — Candidate evaluation history portal (`/history`), multi-evaluation tracking, and scorecard navigation.
 - [STRIPE_TIPPING_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/feature/STRIPE_TIPPING_SPEC.md) — Candidate tip-the-interviewer integration via Stripe Checkout.
 - [BEHAVIORAL_RUBRIC_SPEC.md](file:///Users/karthik/Desktop/interview-feedback/docs/feature/BEHAVIORAL_RUBRIC_SPEC.md) — Calibrated behavioral interview rubric (BARS 1–5), engineering signal anchors, and question bank onboarding.
-- [API_INTERNALIZATION_SPEC.md](./feature/API_INTERNALIZATION_SPEC.md) — Hosting options analysis (Cloudflare Workers vs. Supabase Edge Functions vs. Node/Vercel), portable API boundary architecture, and Phase 1 Auth & Profile (`GET /api/me`) spec (#60, #61).
+- [API_INTERNALIZATION_SPEC.md](./feature/API_INTERNALIZATION_SPEC.md) — Hosting options analysis (Cloudflare Workers vs. Supabase Edge Functions vs. Node/Vercel), portable API boundary architecture, and Phase 1 Auth & Profile (`GET /api/v1/auth/profile`) spec (#60, #61).
 
 ---
 

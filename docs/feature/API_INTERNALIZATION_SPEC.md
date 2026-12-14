@@ -1,4 +1,4 @@
-# ERD: API Internalization & Cloudflare Worker Boundary
+# ERD: API Internalization
 
 **Tracking:** [Milestone: API Internalization](https://github.com/karkir0003/mocksignal/milestone/4) · [Issue #60](https://github.com/karkir0003/mocksignal/issues/60) · [Issue #61](https://github.com/karkir0003/mocksignal/issues/61) · Related: [#25](https://github.com/karkir0003/mocksignal/issues/25), [#29](https://github.com/karkir0003/mocksignal/issues/29)–[#31](https://github.com/karkir0003/mocksignal/issues/31), [#54](https://github.com/karkir0003/mocksignal/issues/54)
 
@@ -12,15 +12,17 @@ The React SPA currently calls Supabase PostgREST directly from the browser (`15`
 - **RLS is the sole gate:** Without an application API layer, any single RLS or grant mistake is immediately exposed—no server-side validation, fail-closed handler, or rate limit sits in front of Postgres.
 - **Waterfalls & non-atomic writes:** `/r/:token` makes 3 requests (`get_evaluation_by_token` → `interview_types` → `rubric_criteria`), `AuthContext` fetches `profiles` twice on mount, and grading runs 4 sequential browser writes.
 
+This pain point will get worse as Mocksignal comes with future capabilities, so with the traffic very low and our user base at most 6 users right now, we should invest in hardening the platform to make future development more seamless.
+
 ---
 
 ## 2. Value Proposition
 
-Routing internal reads/writes through well-defined Cloudflare Worker endpoints (`/api/*`) gives us:
+Routing internal reads/writes through well-defined, versioned Cloudflare Worker endpoints (`/api/v1/*`) gives us:
 
 - **Controlled DB access:** The server—not the browser—decides which tables, columns, filters, and RPCs run.
 - **Endpoint-level security in front of RLS:** Fail-closed JWT/role checks, strict input validation, Cloudflare WAF/rate limiting, and the option to lock down direct PostgREST table grants once migrated.
-- **Simpler, faster flows:** 1 call for `/r/:token`, 1 call for `/api/me`, atomic evaluation writes, and a shared core for Milestone 2 external APIs (#29–#31).
+- **Simpler, faster flows & safe versioning:** 1 call for `/r/:token`, 1 call for `GET /api/v1/auth/profile`, atomic evaluation writes, versioned `/api/v1/*` contracts, and a shared core for Milestone 2 external APIs (#29–#31).
 
 ---
 
@@ -42,9 +44,9 @@ Use our existing **Cloudflare Workers** setup (`server/index.ts` + `functions/ap
 
 ```mermaid
 flowchart LR
-    SPA["React SPA (Vite)"] -->|"Same-origin /api/*"| CF["Cloudflare Edge (WAF and Rate Limiting)"]
+    SPA["React SPA (Vite)"] -->|"Same-origin /api/v1/*"| CF["Cloudflare Edge (WAF and Rate Limiting)"]
     Ext["External Consumers / MCPs (Issues 29-31)"] -->|"Bearer API Key or JWT"| CF
-    CF -->|"Web Standard Request/Response"| Worker["functions/api/*.ts (Auth, Validation, Query Control)"]
+    CF -->|"Web Standard Request/Response"| Worker["functions/api/v1/*.ts (Auth, Validation, Query Control)"]
     Worker -->|"Verified JWT or Server Secret"| SB["Supabase (Postgres + RLS)"]
     CF -.->|"Static SPA fallback"| Assets["dist Static Assets"]
 ```
@@ -62,10 +64,10 @@ flowchart LR
 | **Supabase Edge Functions / Vercel** | Viable alternatives, but add CORS/proxy hops or CI rewrite | **Low–Medium** |
 
 ### Phased Rollout
-1. **Phase 1 (`#61`, Low Risk):** `GET /api/me` + shared `_shared/auth.ts`, replacing 2 `profiles` calls and fixing `AuthContext` double-fetch.
-2. **Phase 2 (`#60`):** `GET /api/scorecards/:token` (1 call replacing 3, edge-cacheable).
-3. **Phase 3 (`#60`):** `GET /api/history`, `/api/tracks`, `/api/rubrics`, `/api/questions`.
-4. **Phase 4 (`#60`, `#30`):** Atomic `POST /api/evaluations`, admin mutations, and revoking direct `anon` PostgREST table grants.
+1. **Phase 1 (`#61`, Low Risk):** `GET /api/v1/auth/profile` + shared `_shared/auth.ts`, replacing 2 `profiles` calls and fixing `AuthContext` double-fetch.
+2. **Phase 2 (`#60`):** `GET /api/v1/scorecards/:token` (1 call replacing 3, edge-cacheable).
+3. **Phase 3 (`#60`):** `GET /api/v1/history`, `/api/v1/tracks`, `/api/v1/rubrics`, `/api/v1/questions`.
+4. **Phase 4 (`#60`, `#30`):** Atomic `POST /api/v1/evaluations`, admin mutations, and revoking direct `anon` PostgREST table grants.
 
 ---
 
@@ -74,29 +76,31 @@ flowchart LR
 ### 5.1 Module Layout
 ```text
 functions/api/
-├── _shared/auth.ts    # requireAuth(request, env) -> { user, profile, capabilities }
-├── me.ts              # GET /api/me (Phase 1, #61)
-├── send-report.ts     # POST /api/send-report (uses requireAuth)
-├── scorecards.ts      # GET /api/scorecards/:token (Phase 2)
-└── evaluations.ts     # GET/POST /api/evaluations (Phases 3–4)
+├── _shared/auth.ts        # requireAuth(request, env) -> { user, profile, capabilities }
+├── send-report.ts         # Existing POST /api/send-report (migrates to requireAuth / v1)
+└── v1/
+    ├── auth/
+    │   └── profile.ts     # GET /api/v1/auth/profile (Phase 1, #61)
+    ├── scorecards.ts      # GET /api/v1/scorecards/:token (Phase 2)
+    └── evaluations.ts     # GET/POST /api/v1/evaluations (Phases 3–4)
 
-server/index.ts        # Dispatches /api/* -> functions/api/*, else env.ASSETS.fetch(request)
-vite.config.ts         # Dev middleware invoking the same handlers locally
+server/index.ts            # Dispatches /api/* -> functions/api/*, else env.ASSETS.fetch(request)
+vite.config.ts             # Dev middleware invoking the same handlers locally
 ```
 
-### 5.2 Phase 1 Flow: `GET /api/me` (`#61`)
+### 5.2 Phase 1 Flow: `GET /api/v1/auth/profile` (`#61`)
 
 ```mermaid
 sequenceDiagram
     actor User as Browser (React SPA)
     participant AuthCtx as AuthContext
-    participant Worker as Cloudflare Worker (/api/me)
+    participant Worker as Cloudflare Worker (/api/v1/auth/profile)
     participant GoTrue as Supabase Auth (/auth/v1/user)
     participant DB as Supabase Postgres (profiles + RLS)
 
     User->>AuthCtx: App mounts or auth state resolves
     Note over AuthCtx: Deduplicate getSession and INITIAL_SESSION
-    AuthCtx->>Worker: GET /api/me with Bearer JWT
+    AuthCtx->>Worker: GET /api/v1/auth/profile with Bearer JWT
     Worker->>GoTrue: GET /auth/v1/user to verify JWT
     alt Invalid or expired JWT
         GoTrue-->>Worker: 401 Unauthorized
@@ -114,14 +118,14 @@ sequenceDiagram
     end
 ```
 
-### 5.3 Phase 1 Contract (`GET /api/me`)
+### 5.3 Phase 1 Contract (`GET /api/v1/auth/profile`)
 - **Header:** `Authorization: Bearer <supabase_access_token>`
 - **Response (`200 OK`):** `{ user: { id, email }, profile: { id, email, role, created_at }, capabilities: { canGrade, canManageQuestions, canManageRubrics } }` (supports `ADMIN > INTERVIEWER > CANDIDATE` from [#25](https://github.com/karkir0003/mocksignal/issues/25)).
 
 ### 5.4 PostgREST Call-Site Migration Map (16 Sites)
 | Flow | Current Call Site | Target Endpoint | Phase |
 | :--- | :--- | :--- | :--- |
-| **Auth / Profile** | `AuthContext.tsx` (`L33-37`), `send-report.ts` (`L81-89`) | `GET /api/me` + `_shared/auth.ts` | Phase 1 (`#61`, `#54`) |
-| **Public Scorecard** | `PublicScorecardPage.tsx` (`L165`, `L166-170`, `L182-188`) | `GET /api/scorecards/:token` | Phase 2 (`#60`) |
-| **History & Admin Read** | `CandidateHistoryPage.tsx` (`L70-81`), `AdminDashboardPage.tsx` (`L49-78`) | `GET /api/history`, `/api/tracks`, `/api/rubrics`, `/api/questions`, `/api/evaluations` | Phase 3 (`#60`) |
-| **Grading & Admin Write** | `GradingFormTab.tsx` (`L251-320`), `QuestionBankTab.tsx` (`L59-100`), `RubricStudioTab.tsx` (`L120-126`) | `POST /api/evaluations`, `/api/questions/:id`, `PATCH /api/rubrics/:id` | Phase 4 (`#60`, `#30`) |
+| **Auth / Profile** | `AuthContext.tsx` (`L33-37`), `send-report.ts` (`L81-89`) | `GET /api/v1/auth/profile` + `_shared/auth.ts` | Phase 1 (`#61`, `#54`) |
+| **Public Scorecard** | `PublicScorecardPage.tsx` (`L165`, `L166-170`, `L182-188`) | `GET /api/v1/scorecards/:token` | Phase 2 (`#60`) |
+| **History & Admin Read** | `CandidateHistoryPage.tsx` (`L70-81`), `AdminDashboardPage.tsx` (`L49-78`) | `GET /api/v1/history`, `/api/v1/tracks`, `/api/v1/rubrics`, `/api/v1/questions`, `/api/v1/evaluations` | Phase 3 (`#60`) |
+| **Grading & Admin Write** | `GradingFormTab.tsx` (`L251-320`), `QuestionBankTab.tsx` (`L59-100`), `RubricStudioTab.tsx` (`L120-126`) | `POST /api/v1/evaluations`, `/api/v1/questions/:id`, `PATCH /api/v1/rubrics/:id` | Phase 4 (`#60`, `#30`) |
