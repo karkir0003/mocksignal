@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as AnalyticsModule from '../lib/analytics';
 import { fetchApi, parseServerTiming } from '../lib/apiClient';
 
 describe('API Client Telemetry & Server-Timing Parser', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    delete (window as unknown as { gtag?: unknown }).gtag;
+    window.dataLayer = [];
   });
 
   afterEach(() => {
@@ -24,8 +25,7 @@ describe('API Client Telemetry & Server-Timing Parser', () => {
     });
   });
 
-  it('emits anonymized api_request_timed event without tokens or PII', async () => {
-    const trackSpy = vi.spyOn(AnalyticsModule, 'trackEvent').mockImplementation(() => {});
+  it('queues an Arguments entry via gtag fallback without pushing a plain dataLayer object', async () => {
     const secretToken = '00000000-0000-0000-0000-000000000201';
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -41,23 +41,42 @@ describe('API Client Telemetry & Server-Timing Parser', () => {
     const res = await fetchApi('/api/v1/scorecards/:token', `/api/v1/scorecards/${secretToken}`);
     expect(res.status).toBe(200);
 
-    expect(trackSpy).toHaveBeenCalledTimes(1);
-    const [eventName, payload] = trackSpy.mock.calls[0];
-    expect(eventName).toBe('api_request_timed');
+    // Must queue an Arguments array-like entry (e[0] === 'event' && e[1] === 'api_request_timed')
+    // rather than a plain { event: 'api_request_timed' } object.
+    const argEntries = (window.dataLayer ?? []).filter(
+      (entry): entry is IArguments =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        (entry as IArguments)[0] === 'event' &&
+        (entry as IArguments)[1] === 'api_request_timed'
+    );
+    const plainObjectEntries = (window.dataLayer ?? []).filter(
+      (entry) =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        'event' in entry &&
+        (entry as { event?: unknown }).event === 'api_request_timed'
+    );
+
+    expect(argEntries).toHaveLength(1);
+    expect(plainObjectEntries).toHaveLength(0);
+
+    const payload = argEntries[0][2] as Record<string, unknown>;
     expect(payload).toMatchObject({
-      endpoint: '/api/v1/scorecards/:token',
+      route: '/api/v1/scorecards/:token',
       method: 'GET',
       status: 200,
       ok: true,
       db_scorecard_ms: 10.5,
       server_ms: 14.2,
     });
-    expect(typeof payload?.duration_ms).toBe('number');
+    expect(typeof payload.duration_ms).toBe('number');
     expect(JSON.stringify(payload)).not.toContain(secretToken);
   });
 
-  it('emits status 0 and rethrows when fetch fails with a network error', async () => {
-    const trackSpy = vi.spyOn(AnalyticsModule, 'trackEvent').mockImplementation(() => {});
+  it('calls existing window.gtag directly and emits status 0 on network errors without PII', async () => {
+    const gtagSpy = vi.fn();
+    window.gtag = gtagSpy;
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
 
     await expect(
@@ -66,15 +85,17 @@ describe('API Client Telemetry & Server-Timing Parser', () => {
       })
     ).rejects.toThrow('offline');
 
-    expect(trackSpy).toHaveBeenCalledTimes(1);
-    const [eventName, payload] = trackSpy.mock.calls[0];
+    expect(gtagSpy).toHaveBeenCalledTimes(1);
+    const [command, eventName, payload] = gtagSpy.mock.calls[0];
+    expect(command).toBe('event');
     expect(eventName).toBe('api_request_timed');
     expect(payload).toMatchObject({
-      endpoint: '/api/v1/auth/profile',
+      route: '/api/v1/auth/profile',
       method: 'GET',
       status: 0,
       ok: false,
     });
+    expect(window.dataLayer).toHaveLength(0);
     expect(JSON.stringify(payload)).not.toContain('secret-jwt');
   });
 });
