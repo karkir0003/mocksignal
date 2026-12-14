@@ -55,8 +55,8 @@ END $$;
 const sourceFlag = databaseUrl ? `--db-url "${databaseUrl}"` : '--linked';
 console.log(
   databaseUrl
-    ? '📦 Syncing schema and exporting public data snapshot using DATABASE_URL...'
-    : `📦 Syncing schema and exporting public data snapshot for project: ${projectRef}...`
+    ? '📦 Exporting public data snapshot (read-only) using DATABASE_URL...'
+    : `📦 Exporting public data snapshot (read-only) for project: ${projectRef}...`
 );
 
 try {
@@ -64,21 +64,7 @@ try {
     try {
       execSync(`supabase link --project-ref "${projectRef}"`, { stdio: 'inherit' });
     } catch {
-      // If already linked, continue to pull/dump
-    }
-  }
-
-  try {
-    const out = execSync(`supabase db pull ${sourceFlag} --yes`, {
-      encoding: 'utf-8',
-      stdio: ['inherit', 'pipe', 'pipe'],
-    });
-    if (out) process.stdout.write(out);
-  } catch (err) {
-    const output = (err.stdout || '') + (err.stderr || '');
-    if (output) process.stderr.write(output);
-    if (!output.includes('No schema changes found')) {
-      throw err;
+      // If already linked, continue to dump
     }
   }
 
