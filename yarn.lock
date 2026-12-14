@@ -1156,6 +1156,11 @@ hast-util-whitespace@^3.0.0:
   dependencies:
     "@types/hast" "^3.0.0"
 
+hono@^5.0.2:
+  version "5.0.2"
+  resolved "https://registry.yarnpkg.com/hono/-/hono-5.0.2.tgz#60d66028cc71db9321bf1a715e9dabd9f046f3e3"
+  integrity sha512-vaAqPgcBs82Oe037YZbFX8gzufCZ6iUQWuRRbAdOI1Gw2CWXaJ0Ytdi0BAFyiKfMn6t7HimkOWtpldE9ne547w==
+
 html-encoding-sniffer@^7.0.0:
   version "7.0.0"
   resolved "https://registry.yarnpkg.com/html-encoding-sniffer/-/html-encoding-sniffer-7.0.0.tgz#cf995009e50fa6f90d74906ab5137f8ee9b7c9d8"

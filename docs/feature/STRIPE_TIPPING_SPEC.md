@@ -18,7 +18,7 @@ Create payment link to MockSignal product on Stripe
 
 ## 3. Application Touchpoints & Copy
 
-### A. Candidate Scorecard ([`src/pages/PublicScorecardPage.tsx`](file:///Users/karthik/Desktop/interview-feedback/src/pages/PublicScorecardPage.tsx))
+### A. Candidate Scorecard ([`src/pages/PublicScorecardPage.tsx`](../../src/pages/PublicScorecardPage.tsx))
 * **Placement**: Callout card right below the feedback and action items sections.
 * **Headline**: `Loving MockSignal?`
 * **Body Copy**:
@@ -29,7 +29,7 @@ Create payment link to MockSignal product on Stripe
   {STRIPE_TIP_URL}?utm_source=mocksignal&utm_medium=web&utm_campaign=candidate_scorecard&utm_content=stripe_tip_scorecard
   ```
 
-### B. Transactional Evaluation Email ([`functions/api/send-report.ts`](file:///Users/karthik/Desktop/interview-feedback/functions/api/send-report.ts))
+### B. Transactional Evaluation Email ([`functions/api/send-report.ts`](../../functions/api/send-report.ts))
 * **Placement**: Callout box within the HTML email dispatched to candidates via Resend.
 * **Email Copy**:
   > 💸 **Loving MockSignal?** Feel free to leave a [tip on Stripe](${stripeTipUrl}) — it directly supports the care put into each evaluation and making MockSignal the go-to mock interview platform for candidates.
@@ -38,7 +38,7 @@ Create payment link to MockSignal product on Stripe
   {STRIPE_TIP_URL}?utm_source=mocksignal&utm_medium=email&utm_campaign=interview_evaluation&utm_content=stripe_tip_email
   ```
 
-### C. Landing Page Footer ([`src/pages/HomePage.tsx`](file:///Users/karthik/Desktop/interview-feedback/src/pages/HomePage.tsx)) *(Optional)*
+### C. Landing Page Footer ([`src/pages/HomePage.tsx`](../../src/pages/HomePage.tsx)) *(Optional)*
 * **Placement**: Bottom footer for general site visitors.
 * **Copy**:
   > Loving MockSignal? [Support the platform ☕]({STRIPE_TIP_URL}?utm_source=mocksignal&utm_medium=web&utm_campaign=landing_footer&utm_content=stripe_tip_footer)
@@ -49,13 +49,13 @@ Create payment link to MockSignal product on Stripe
 
 Once the new Stripe URL is generated:
 
-1. **Update Constant ([`src/lib/constants.ts`](file:///Users/karthik/Desktop/interview-feedback/src/lib/constants.ts))**:
+1. **Update Constant ([`src/lib/constants.ts`](../../src/lib/constants.ts))**:
    ```ts
    export const DEFAULT_STRIPE_TIP_URL = 'https://buy.stripe.com/your_stripe_payment_link_id';
    ```
 2. **Update Environment Files**:
-   - [`.env.example`](file:///Users/karthik/Desktop/interview-feedback/.env.example): `VITE_STRIPE_TIP_URL=https://buy.stripe.com/your_stripe_payment_link_id`
-   - [`wrangler.json`](file:///Users/karthik/Desktop/interview-feedback/wrangler.json): `"STRIPE_TIP_URL": "https://buy.stripe.com/your_stripe_payment_link_id"`
+   - [`.env.example`](../../.env.example): `VITE_STRIPE_TIP_URL=https://buy.stripe.com/your_stripe_payment_link_id`
+   - [`wrangler.json`](../../wrangler.json): `"STRIPE_TIP_URL": "https://buy.stripe.com/your_stripe_payment_link_id"`
 3. **Verify Tests**:
    - Run `yarn test` to confirm URL builders and attribution parameter integrity.
 
