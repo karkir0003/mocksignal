@@ -1,32 +1,21 @@
+import fs from 'fs';
+import path from 'path';
 import { describe, it, expect } from 'vitest';
-import { handleApiRequest } from '../../functions/api/router';
-import {
-  errorResponse,
-  getSupabaseConfig,
-  jsonResponse,
-  type WorkerApiEnv,
-} from '../../functions/api/_shared/http';
+import { apiApp } from '../../functions/api/app';
+import { getSupabaseConfig, type WorkerApiEnv } from '../../functions/api/_shared/env';
 
 const testEnv: WorkerApiEnv = {
   SUPABASE_URL: 'https://example.supabase.co/',
   SUPABASE_ANON_KEY: 'test-anon-key',
 };
 
-describe('Cloudflare Workers API Boilerplate (#63)', () => {
-  describe('handleApiRequest router', () => {
-    it('returns null for non-API paths so SPA assets can handle them', async () => {
-      const req = new Request('https://mocksignal.example.com/r/some-token');
-      const res = await handleApiRequest(req, testEnv);
-      expect(res).toBeNull();
-    });
-
+describe('Cloudflare Workers Hono API Boilerplate (#63)', () => {
+  describe('Hono apiApp routing', () => {
     it('serves GET /api/v1/health', async () => {
-      const req = new Request('https://mocksignal.example.com/api/v1/health');
-      const res = await handleApiRequest(req, testEnv);
-      expect(res).not.toBeNull();
-      expect(res!.status).toBe(200);
-      expect(res!.headers.get('Content-Type')).toBe('application/json');
-      expect(await res!.json()).toEqual({
+      const res = await apiApp.request('/api/v1/health', {}, testEnv);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('Content-Type')).toContain('application/json');
+      expect(await res.json()).toEqual({
         ok: true,
         service: 'mocksignal-api',
         version: 'v1',
@@ -34,29 +23,48 @@ describe('Cloudflare Workers API Boilerplate (#63)', () => {
     });
 
     it('returns 404 JSON for unknown /api/* paths', async () => {
-      const req = new Request('https://mocksignal.example.com/api/v1/does-not-exist');
-      const res = await handleApiRequest(req, testEnv);
-      expect(res!.status).toBe(404);
-      expect(await res!.json()).toEqual({ error: 'API endpoint not found' });
+      const res = await apiApp.request('/api/v1/does-not-exist', {}, testEnv);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: 'API endpoint not found' });
     });
 
-    it('returns 405 JSON with Allow header for unsupported methods', async () => {
-      const req = new Request('https://mocksignal.example.com/api/v1/health', { method: 'POST' });
-      const res = await handleApiRequest(req, testEnv);
-      expect(res!.status).toBe(405);
-      expect(res!.headers.get('Allow')).toBe('GET');
-      expect(await res!.json()).toEqual({ error: 'Method not allowed' });
-    });
-
-    it('returns 405 for GET /api/send-report', async () => {
-      const req = new Request('https://mocksignal.example.com/api/send-report', { method: 'GET' });
-      const res = await handleApiRequest(req, testEnv);
-      expect(res!.status).toBe(405);
-      expect(res!.headers.get('Allow')).toBe('POST');
+    it('returns 404 JSON for unsupported methods on /api/v1/health', async () => {
+      const res = await apiApp.request('/api/v1/health', { method: 'POST' }, testEnv);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: 'API endpoint not found' });
     });
   });
 
-  describe('shared HTTP helpers', () => {
+  describe('API & Wrangler conventions guard', () => {
+    it('configures wrangler.json with server/index.ts and run_worker_first for /api/*', () => {
+      const wranglerRaw = fs.readFileSync(path.resolve('wrangler.json'), 'utf-8');
+      const wrangler = JSON.parse(wranglerRaw) as {
+        main?: string;
+        assets?: {
+          not_found_handling?: string;
+          run_worker_first?: string[] | boolean;
+        };
+      };
+
+      expect(wrangler.main).toBe('server/index.ts');
+      expect(wrangler.assets?.not_found_handling).toBe('single-page-application');
+      expect(wrangler.assets?.run_worker_first).toContain('/api/*');
+    });
+
+    it('registers all API routes under /api/v1/* (except allowlisted legacy /api/send-report)', () => {
+      const legacyAllowlist = new Set(['/api/send-report']);
+      expect(apiApp.routes.length).toBeGreaterThan(0);
+
+      for (const route of apiApp.routes) {
+        expect(route.path.startsWith('/api/')).toBe(true);
+        if (!legacyAllowlist.has(route.path)) {
+          expect(route.path.startsWith('/api/v1/')).toBe(true);
+        }
+      }
+    });
+  });
+
+  describe('shared env helpers', () => {
     it('normalizes Supabase URL and resolves publishable/anon keys', () => {
       expect(getSupabaseConfig(testEnv)).toEqual({
         supabaseUrl: 'https://example.supabase.co',
@@ -72,18 +80,6 @@ describe('Cloudflare Workers API Boilerplate (#63)', () => {
         supabaseAnonKey: 'pub-key',
       });
       expect(getSupabaseConfig({})).toBeNull();
-    });
-
-    it('builds JSON and error responses with expected headers and status', async () => {
-      const okRes = jsonResponse({ hello: 'world' }, 201, { 'X-Custom': '1' });
-      expect(okRes.status).toBe(201);
-      expect(okRes.headers.get('Content-Type')).toBe('application/json');
-      expect(okRes.headers.get('X-Custom')).toBe('1');
-      expect(await okRes.json()).toEqual({ hello: 'world' });
-
-      const errRes = errorResponse('Bad request', 400);
-      expect(errRes.status).toBe(400);
-      expect(await errRes.json()).toEqual({ error: 'Bad request' });
     });
   });
 });

@@ -2,8 +2,8 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { handleApiRequest } from './functions/api/router';
-import type { WorkerApiEnv } from './functions/api/_shared/http';
+import { apiApp } from './functions/api/app';
+import type { WorkerApiEnv } from './functions/api/_shared/env';
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -58,11 +58,7 @@ export default defineConfig(({ mode }) => {
                 ...(process.env as Partial<WorkerApiEnv>),
               };
 
-              const apiResponse = await handleApiRequest(webRequest, mergedEnv);
-              if (!apiResponse) {
-                next();
-                return;
-              }
+              const apiResponse = await apiApp.fetch(webRequest, mergedEnv);
 
               res.statusCode = apiResponse.status;
               apiResponse.headers.forEach((value, key) => {

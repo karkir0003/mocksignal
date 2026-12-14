@@ -1,5 +1,5 @@
 /**
- * Shared environment bindings & Web-Standard JSON response helpers for Worker API routes.
+ * Shared Supabase environment bindings for Worker API routes.
  */
 export interface WorkerApiEnv {
   VITE_SUPABASE_URL?: string;
@@ -34,32 +34,3 @@ export function getSupabaseConfig(env: WorkerApiEnv): SupabaseEnvConfig | null {
 
   return { supabaseUrl, supabaseAnonKey };
 }
-
-/**
- * Constructs a JSON Response with standard Content-Type and optional headers.
- */
-export function jsonResponse(
-  body: unknown,
-  status = 200,
-  extraHeaders: Record<string, string> = {}
-): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json',
-      ...extraHeaders,
-    },
-  });
-}
-
-/**
- * Constructs a standardized JSON error Response.
- */
-export function errorResponse(
-  message: string,
-  status: number,
-  extraHeaders: Record<string, string> = {}
-): Response {
-  return jsonResponse({ error: message }, status, extraHeaders);
-}
-

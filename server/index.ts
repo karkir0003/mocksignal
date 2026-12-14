@@ -1,5 +1,6 @@
-import { WorkerApiEnv } from '../functions/api/_shared/http';
-import { handleApiRequest } from '../functions/api/router';
+import type { ExecutionContext } from 'hono';
+import { apiApp } from '../functions/api/app';
+import type { WorkerApiEnv } from '../functions/api/_shared/env';
 
 interface WorkerEnv extends WorkerApiEnv {
   ASSETS: {
@@ -8,14 +9,14 @@ interface WorkerEnv extends WorkerApiEnv {
 }
 
 export default {
-  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
-    const apiResponse = await handleApiRequest(request, env);
-    if (apiResponse) {
-      return apiResponse;
+  async fetch(request: Request, env: WorkerEnv, ctx?: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (url.pathname.startsWith('/api/')) {
+      return apiApp.fetch(request, env, ctx);
     }
 
     // Serve static assets with single-page-application fallback (to dist/index.html)
     return env.ASSETS.fetch(request);
   },
 };
-

@@ -76,16 +76,20 @@ flowchart LR
 ### 5.1 Module Layout
 ```text
 functions/api/
-├── _shared/auth.ts        # requireAuth(request, env) -> { user, profile, capabilities }
+├── app.ts                 # Hono app (.basePath('/api')), mounts /v1 routes + JSON 404/onError
+├── _shared/
+│   ├── env.ts             # WorkerApiEnv + getSupabaseConfig(env)
+│   └── auth.ts            # requireAuth(request, env) -> { user, profile, capabilities }
 ├── send-report.ts         # Existing POST /api/send-report (migrates to requireAuth / v1)
 └── v1/
+    ├── health.ts          # GET /api/v1/health (#63)
     ├── auth/
     │   └── profile.ts     # GET /api/v1/auth/profile (Phase 1, #61)
     ├── scorecards.ts      # GET /api/v1/scorecards/:token (Phase 2)
     └── evaluations.ts     # GET/POST /api/v1/evaluations (Phases 3–4)
 
-server/index.ts            # Dispatches /api/* -> functions/api/*, else env.ASSETS.fetch(request)
-vite.config.ts             # Dev middleware invoking the same handlers locally
+server/index.ts            # Dispatches /api/* -> apiApp.fetch(), else env.ASSETS.fetch(request)
+vite.config.ts             # Dev middleware invoking apiApp.fetch() locally
 ```
 
 ### 5.2 Phase 1 Flow: `GET /api/v1/auth/profile` (`#61`)
