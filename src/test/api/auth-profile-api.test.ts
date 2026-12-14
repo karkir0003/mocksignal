@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiApp } from '../../functions/api/app';
-import type { WorkerApiEnv } from '../../functions/api/_shared/env';
+import { apiApp } from '../../../functions/api/app';
+import type { WorkerApiEnv } from '../../../functions/api/_shared/env';
 
 const testEnv: WorkerApiEnv = {
   SUPABASE_URL: 'https://example.supabase.co',
