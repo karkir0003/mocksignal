@@ -31,21 +31,26 @@ scorecardRoutes.get('/:token', async (c) => {
   }
 
   try {
-    const [rpcRes, typesRes] = await wrapTime(
-      c,
-      'db_scorecard',
-      Promise.all([
+    const [rpcRes, typesRes] = await Promise.all([
+      wrapTime(
+        c,
+        'db_scorecard',
         fetchSupabaseJson<PublicScorecard | null>(config, '/rest/v1/rpc/get_evaluation_by_token', {
           method: 'POST',
           body: { p_token: token },
         }),
+        'Scorecard RPC'
+      ),
+      wrapTime(
+        c,
+        'db_tracks',
         fetchSupabaseJson<TrackSummary[]>(
           config,
           '/rest/v1/interview_types?select=id,name&is_active=eq.true'
         ),
-      ]),
-      'Scorecard RPC & tracks'
-    );
+        'Active tracks'
+      ),
+    ]);
 
     if (!rpcRes.ok || !typesRes.ok) {
       return c.json({ error: 'Failed to load evaluation scorecard' }, 502);

@@ -174,6 +174,7 @@ describe('GET /api/v1/scorecards/:token', () => {
     expect(res.headers.get('Cache-Control')).toBe('private, max-age=60');
     const serverTiming = res.headers.get('Server-Timing') ?? '';
     expect(serverTiming).toContain('db_scorecard;dur=');
+    expect(serverTiming).toContain('db_tracks;dur=');
     expect(serverTiming).toContain('db_rubric;dur=');
     expect(serverTiming).toContain('total;dur=');
 
