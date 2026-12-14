@@ -26,6 +26,6 @@
       "@/*": ["src/*"]
     }
   },
-  "include": ["src", "functions"]
+  "include": ["src", "functions", "server"]
 }
 
