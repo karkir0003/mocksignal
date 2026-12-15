@@ -1,3 +1,27 @@
+const PROD_HOSTNAMES = new Set(['mocksignal.karkir0003.workers.dev']); 
+
+/**
+ * Allowlist to control when we send analytics events. We only send for prod because
+ * in dev, we have a way to debug via the network tab
+ */
+export function isAnalyticsEnabled(): boolean {
+  if (typeof window === 'undefined' || import.meta.env.DEV) {
+    return false;
+  }
+
+  const { hostname } = window.location;
+  if (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '[::1]' ||
+    hostname.endsWith('.local')
+  ) {
+    return false;
+  }
+
+  return PROD_HOSTNAMES.has(hostname);
+}
+
 /**
  * Extracts numeric `dur` timings (in ms) from an HTTP `Server-Timing` header.
  * Maps `total` -> `server_ms` and named timers -> `<name>_ms`.
@@ -36,6 +60,10 @@ export function parseServerTiming(header: string | null): Record<string, number>
  */
 function dispatchApiTimingEvent(params: Record<string, unknown>): void {
   if (typeof window === 'undefined') {
+    return;
+  }
+
+  if (!isAnalyticsEnabled()) {
     return;
   }
 
