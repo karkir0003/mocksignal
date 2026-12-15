@@ -63,6 +63,10 @@ export function trackPageView(path: string, title?: string): void {
     return;
   }
 
+  if (!isAnalyticsEnabled()) {
+    return;
+  }
+
   const pageTitle = title || document.title;
   const pageLocation = window.location.href;
 
