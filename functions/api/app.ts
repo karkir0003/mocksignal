@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
 import { timing } from 'hono/timing';
 import type { WorkerApiEnv } from './_shared/env';
-import { onRequestPost as onSendReportPost } from './send-report';
 import { authRoutes } from './v1/auth';
 import { healthRoutes } from './v1/health';
+import { reportsRoutes } from './v1/reports';
 import { scorecardRoutes } from './v1/scorecards';
 
 /**
@@ -25,12 +25,8 @@ export function createApiApp() {
   v1.route('/health', healthRoutes);
   v1.route('/auth', authRoutes);
   v1.route('/scorecards', scorecardRoutes);
+  v1.route('/reports', reportsRoutes);
   app.route('/v1', v1);
-
-  // Scheduled for /api/v1 migration
-  app.post('/send-report', (c) =>
-    onSendReportPost({ request: c.req.raw, env: c.env })
-  );
 
   return app;
 }

@@ -50,9 +50,10 @@ describe('Cloudflare Workers Hono API Boilerplate (#63)', () => {
       expect(await res.json()).toEqual({ error: 'API endpoint not found' });
     });
 
-    it('routes POST /api/send-report through Hono to send-report handler', async () => {
-      const res = await apiApp.request('/api/send-report', { method: 'POST' }, testEnv);
+    it('routes POST /api/v1/reports through Hono requireAuth middleware', async () => {
+      const res = await apiApp.request('/api/v1/reports', { method: 'POST' }, testEnv);
       expect(res.status).toBe(401);
+      expect(res.headers.get('WWW-Authenticate')).toBe('Bearer');
       expect(await res.json()).toEqual({ error: 'Missing or invalid Authorization header' });
     });
 
@@ -122,8 +123,7 @@ describe('Cloudflare Workers Hono API Boilerplate (#63)', () => {
       expect(wrangler.assets?.run_worker_first).toContain('/api/*');
     });
 
-    it('registers all API routes under /api/v1/* (except allowlisted legacy /api/send-report)', () => {
-      const legacyAllowlist = new Set(['/api/send-report']);
+    it('registers all API endpoints under /api/v1/*', () => {
       expect(apiApp.routes.length).toBeGreaterThan(0);
 
       for (const route of apiApp.routes) {
@@ -132,9 +132,7 @@ describe('Cloudflare Workers Hono API Boilerplate (#63)', () => {
         if (route.method === 'ALL' && route.path === '/api/*') {
           continue;
         }
-        if (!legacyAllowlist.has(route.path)) {
-          expect(route.path.startsWith('/api/v1/')).toBe(true);
-        }
+        expect(route.path.startsWith('/api/v1/')).toBe(true);
       }
     });
 

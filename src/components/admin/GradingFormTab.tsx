@@ -11,6 +11,7 @@ import { useToast } from '../common/Toast';
 import { FeedbackMarkdown } from '../common/FeedbackMarkdown';
 import { HireabilityBadge } from '../common/Badges';
 import { trackEvent } from '../../lib/analytics';
+import { fetchApi } from '../../lib/apiClient';
 import confetti from 'canvas-confetti';
 import {
   Send,
@@ -335,16 +336,11 @@ export function GradingFormTab({
           headers['Authorization'] = `Bearer ${session.access_token}`;
         }
 
-        const sendRes = await fetch('/api/send-report', {
+        const sendRes = await fetchApi('/api/v1/reports', '/api/v1/reports', {
           method: 'POST',
           headers,
           body: JSON.stringify({
             evaluationId: evalData.id,
-            candidateEmail: normalizedEmail,
-            candidateName: candidateName.trim(),
-            interviewTypeName: currentType.name,
-            questionTitle: finalQuestionTitle,
-            publicToken: evalData.public_token,
           }),
         });
 
@@ -410,7 +406,6 @@ export function GradingFormTab({
 
   const handleResendEmail = async (ev: AdminPastEvaluation) => {
     const candidateEmail = ev.candidates?.email;
-    const candidateName = ev.candidates?.full_name || 'Candidate';
 
     if (!candidateEmail) {
       showError('Cannot send email', 'Candidate email address is missing for this evaluation.');
@@ -427,16 +422,11 @@ export function GradingFormTab({
         headers['Authorization'] = `Bearer ${session.access_token}`;
       }
 
-      const res = await fetch('/api/send-report', {
+      const res = await fetchApi('/api/v1/reports', '/api/v1/reports', {
         method: 'POST',
         headers,
         body: JSON.stringify({
           evaluationId: ev.id,
-          candidateEmail,
-          candidateName,
-          interviewTypeName: ev.interview_type_name,
-          questionTitle: ev.question_title,
-          publicToken: ev.public_token,
         }),
       });
 
