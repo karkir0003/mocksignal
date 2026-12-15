@@ -4,11 +4,18 @@ import { fetchApi, parseServerTiming } from '../lib/apiClient';
 describe('API Client Telemetry & Server-Timing Parser', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.stubEnv('DEV', false);
+    vi.stubGlobal('location', {
+      ...window.location,
+      hostname: 'mocksignal.karkir0003.workers.dev',
+    });
     delete (window as unknown as { gtag?: unknown }).gtag;
     window.dataLayer = [];
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
