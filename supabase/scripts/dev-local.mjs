@@ -6,6 +6,7 @@ import path from 'path';
 
 const skipSnapshot = process.argv.includes('--no-snapshot') || process.argv.includes('--skip-snapshot');
 const skipReset = process.argv.includes('--skip-reset');
+const useLiveEmail = process.argv.includes('--live-email');
 
 console.log('🔍 Checking local Supabase status...');
 
@@ -75,6 +76,11 @@ console.log('======================================================');
 console.log('🌐 Web App:         http://localhost:5173');
 console.log('🛠️  Supabase Studio: http://127.0.0.1:54323 (View tables & data)');
 console.log('📬 Inbucket Mailbox: http://127.0.0.1:54324 (Test emails)');
+console.log(
+  useLiveEmail
+    ? '📧 Report Emails:   Live via Resend (--live-email)'
+    : '📧 Report Emails:   Simulated locally (pass --live-email to send via Resend)'
+);
 console.log('------------------------------------------------------');
 console.log('🔑 PRE-SEEDED TEST ACCOUNTS (Password: password123)');
 console.log('  👑 Admin:       admin@mocksignal.local');
@@ -89,6 +95,8 @@ const devEnv = {
   VITE_SUPABASE_URL: localApiUrl,
   VITE_SUPABASE_ANON_KEY: localAnonKey,
   VITE_SUPABASE_PUBLISHABLE_KEY: localAnonKey,
+  VITE_APP_URL: 'http://localhost:5173',
+  ...(useLiveEmail ? {} : { RESEND_API_KEY: '' }),
 };
 
 // Spawn Vite in foreground with full interactive terminal stdio
