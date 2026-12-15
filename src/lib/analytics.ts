@@ -1,3 +1,13 @@
+export const PROD_HOSTNAMES = new Set(['mocksignal.karkir0003.workers.dev']);
+
+export function isAnalyticsEnabled(): boolean {
+  if (typeof window === 'undefined' || import.meta.env.DEV) {
+    return false;
+  }
+
+  return PROD_HOSTNAMES.has(window.location.hostname);
+}
+
 export const getMeasurementId = (): string | undefined => {
   return import.meta.env.VITE_GA_MEASUREMENT_ID?.trim();
 };
@@ -85,6 +95,10 @@ export function trackEvent(
   params: Record<string, unknown> = {}
 ): void {
   if (typeof window === 'undefined') {
+    return;
+  }
+
+  if (!isAnalyticsEnabled()) {
     return;
   }
 

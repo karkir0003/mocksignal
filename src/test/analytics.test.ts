@@ -1,11 +1,23 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { trackPageView, trackEvent, getMeasurementId } from '../lib/analytics';
 
 describe('Google Analytics & GTM Tracker', () => {
   beforeEach(() => {
+    vi.stubEnv('DEV', false);
+    vi.stubGlobal('location', {
+      ...window.location,
+      hostname: 'mocksignal.karkir0003.workers.dev',
+    });
+
     // Reset window.gtag and window.dataLayer
     delete (window as unknown as { gtag?: unknown }).gtag;
     (window as unknown as { dataLayer: unknown[] }).dataLayer = [];
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('safely handles trackPageView when gtag is not defined', () => {
