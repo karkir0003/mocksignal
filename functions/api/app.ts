@@ -5,6 +5,7 @@ import { authRoutes } from './v1/auth';
 import { healthRoutes } from './v1/health';
 import { reportsRoutes } from './v1/reports';
 import { scorecardRoutes } from './v1/scorecards';
+import { rubricRoutes } from './v1/rubric';
 
 /**
  * Creates the Hono API application mounted under `/api`.
@@ -26,6 +27,7 @@ export function createApiApp() {
   v1.route('/auth', authRoutes);
   v1.route('/scorecards', scorecardRoutes);
   v1.route('/reports', reportsRoutes);
+  v1.route('/rubrics', rubricRoutes);
   app.route('/v1', v1);
 
   return app;

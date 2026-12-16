@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { PublicScorecard } from '../types';
+import { PublicScorecard, RubricCriterion } from '../types';
 export { resolveTrackId, resolveTrackCriteriaMap } from '../lib/rubricMatching';
 import { FeedbackMarkdown } from '../components/common/FeedbackMarkdown';
 import { RubricScaleDescription } from '../components/common/RubricScaleDescription';
@@ -56,6 +56,7 @@ export function PublicScorecardPage() {
 
   const [scorecard, setScorecard] = useState<PublicScorecard | null>(null);
   const [expandedScale, setExpandedScale] = useState<Record<string, boolean>>({});
+  const [rubricMap, setRubricMap] = useState<Record<string, RubricCriterion>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -172,6 +173,39 @@ export function PublicScorecardPage() {
       isMounted = false;
     };
   }, [token]);
+
+  // Fetch track-scoped rubric scales via /api/v1/rubric/:interview_type_id
+  useEffect(() => {
+    const interviewTypeId = scorecard?.interview_type_id;
+    if (!interviewTypeId) return;
+
+    let cancelled = false;
+
+    fetchApi(
+      '/api/v1/rubrics/:interview_type_id',
+      `/api/v1/rubrics/${encodeURIComponent(interviewTypeId)}`
+    )
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          interview_type_id: string;
+          criteria: RubricCriterion[];
+        };
+        if (cancelled) return;
+        const nextMap: Record<string, RubricCriterion> = {};
+        for (const criterion of data.criteria ?? []) {
+          nextMap[criterion.criterion_key] = criterion;
+        }
+        setRubricMap(nextMap);
+      })
+      .catch(() => {
+        // Keep scorecard visible even if rubric scales fail to load
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [scorecard?.interview_type_id]);
 
   // Calculate overall average score
   const averageScore = useMemo(() => {
@@ -376,7 +410,11 @@ export function PublicScorecardPage() {
 
         <div className="grid grid-cols-1 gap-5">
           {scorecard.scores.map((scoreItem) => {
-            const achievedDesc = scoreItem.scale_descriptions?.[String(scoreItem.score)];
+            const rubricCriterion = rubricMap[scoreItem.criterion_key];
+            const criterionLabel = rubricCriterion?.label || scoreItem.criterion_label;
+            const scaleDescriptions =
+              rubricCriterion?.scale_descriptions ?? scoreItem.scale_descriptions;
+            const achievedDesc = scaleDescriptions?.[String(scoreItem.score)];
             const isScaleExpanded = Boolean(expandedScale[scoreItem.criterion_key]);
             const axisSummary = CRITERION_EXPLANATIONS[scoreItem.criterion_key];
 
@@ -389,7 +427,7 @@ export function PublicScorecardPage() {
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-3.5 border-b border-slate-100">
                   <div className="space-y-1">
                     <h3 className="text-base font-bold text-slate-900">
-                      {scoreItem.criterion_label}
+                      {criterionLabel}
                     </h3>
                     {axisSummary && (
                       <p className="text-xs text-slate-500 leading-relaxed max-w-2xl">
@@ -429,7 +467,7 @@ export function PublicScorecardPage() {
                 ) : null}
 
                 {/* Expandable 1–5 Calibration Benchmarks */}
-                {scoreItem.scale_descriptions && (
+                {scaleDescriptions && (
                   <div>
                     <button
                       type="button"
@@ -445,7 +483,7 @@ export function PublicScorecardPage() {
                       <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-3.5 bg-slate-50 rounded-xl border border-slate-200">
                         {[1, 2, 3, 4, 5].map((lvl) => {
                           const isYourScore = scoreItem.score === lvl;
-                          const desc = scoreItem.scale_descriptions?.[String(lvl)];
+                          const desc = scaleDescriptions?.[String(lvl)];
 
                           return (
                             <div
@@ -539,4 +577,4 @@ export function PublicScorecardPage() {
       </div>
     </div>
   );
-};
+}
