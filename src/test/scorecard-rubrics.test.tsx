@@ -9,6 +9,7 @@ import { supabase } from '../lib/supabase';
 const mockScorecardData = {
   id: 'eval-123',
   candidate_name: 'Alex Chen',
+  interview_type_id: 'type-dsa',
   interview_type_name: 'DSA / LeetCode',
   question_title: 'LRU Cache',
   hireability: 'Strong Hire',
@@ -33,7 +34,7 @@ const mockScorecardData = {
 const mockCriteriaData = [
   {
     id: 'c-1',
-    interview_type_id: 'dsa',
+    interview_type_id: 'type-dsa',
     criterion_key: 'optimality',
     label: 'Optimality of solution',
     display_order: 1,
@@ -48,7 +49,7 @@ const mockCriteriaData = [
   },
   {
     id: 'c-2',
-    interview_type_id: 'dsa',
+    interview_type_id: 'type-dsa',
     criterion_key: 'complexity',
     label: 'Ability to analyze time and space complexity',
     display_order: 2,
@@ -84,29 +85,30 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
       refreshProfile: vi.fn(),
     });
 
-    const criteriaMap = Object.fromEntries(
-      mockCriteriaData.map((criterion) => [criterion.criterion_key, criterion])
-    );
-
-    const enrichedScorecard = {
-      ...mockScorecardData,
-      scores: mockScorecardData.scores.map((s) => ({
-        ...s,
-        criterion_label: criteriaMap[s.criterion_key]?.label || s.criterion_label,
-        scale_descriptions: criteriaMap[s.criterion_key]?.scale_descriptions,
-      })),
-    };
-
     vi.spyOn(supabase, 'rpc');
     vi.spyOn(supabase, 'from');
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          scorecard: enrichedScorecard,
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      )
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
+      if (url.includes('/api/v1/scorecards/')) {
+        return new Response(JSON.stringify({ scorecard: mockScorecardData }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      if (url.includes('/api/v1/rubrics/')) {
+        return new Response(
+          JSON.stringify({
+            interview_type_id: 'type-dsa',
+            criteria: mockCriteriaData,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
   });
 
   it('renders executive summary, verdict, and rubric competency evaluations', async () => {
@@ -132,9 +134,9 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
     // Check "What this evaluates" competency description for both axes
     expect(screen.getAllByText(/What this evaluates:/).length).toBe(2);
 
-    // Check "What your score means" achieved benchmark highlight
+    // Wait for rubric scales to hydrate and check achieved benchmark highlight
     expect(
-      screen.getByText(/What your score means \(Strong\):/)
+      await screen.findByText(/What your score means \(Strong\):/)
     ).toBeDefined();
     expect(
       screen.getByText('Level 4 Strong: independently identifies optimal algorithm')
@@ -152,12 +154,8 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => {
-      expect(screen.getByText("Alex Chen's Evaluation")).toBeDefined();
-    });
-
-    // Click "Explore full 1–5 rubric levels & benchmarks"
-    const expandButtons = screen.getAllByText('Explore full 1–5 rubric levels & benchmarks');
+    // Wait for rubric scales to load, then click "Explore full 1–5 rubric levels & benchmarks"
+    const expandButtons = await screen.findAllByText('Explore full 1–5 rubric levels & benchmarks');
     fireEvent.click(expandButtons[0]);
 
     // Verify all 5 levels are now rendered
@@ -172,12 +170,6 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
   });
 
   it('resolves track-specific rubric criteria and updated labels without cross-track overwrites', async () => {
-    const interviewTypes = [
-      { id: 'type-dsa', slug: 'dsa', name: 'DSA / LeetCode', display_order: 1, is_active: true },
-      { id: 'type-lld', slug: 'lld', name: 'LLD Coding', display_order: 2, is_active: true },
-    ];
-
-    // Simulate PostgreSQL returning updated DSA rows *before* older LLD rows sharing the same criterion_key
     const multiTrackCriteria = [
       {
         id: 'dsa-opt',
@@ -208,6 +200,7 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
 
     const multiTrackScorecard = {
       ...mockScorecardData,
+      interview_type_id: 'type-dsa',
       interview_type_name: 'DSA / LeetCode',
       scores: [
         {
@@ -219,29 +212,28 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
       ],
     };
 
-    const resolvedCriteriaMap = resolveTrackCriteriaMap(
-      multiTrackCriteria as any,
-      interviewTypes,
-      multiTrackScorecard
-    );
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
 
-    const enrichedMultiTrackScorecard = {
-      ...multiTrackScorecard,
-      scores: multiTrackScorecard.scores.map((s) => ({
-        ...s,
-        criterion_label: resolvedCriteriaMap[s.criterion_key]?.label || s.criterion_label,
-        scale_descriptions: resolvedCriteriaMap[s.criterion_key]?.scale_descriptions,
-      })),
-    };
+      if (url.includes('/api/v1/scorecards/')) {
+        return new Response(JSON.stringify({ scorecard: multiTrackScorecard }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
 
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          scorecard: enrichedMultiTrackScorecard,
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      )
-    );
+      if (url.includes('/api/v1/rubrics/')) {
+        return new Response(
+          JSON.stringify({
+            interview_type_id: 'type-dsa',
+            criteria: multiTrackCriteria.filter((c) => c.interview_type_id === 'type-dsa'),
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
 
     render(
       <MemoryRouter initialEntries={['/r/dsa-token']}>
@@ -254,17 +246,18 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Alex Chen's Evaluation")).toBeDefined();
+      expect(
+        screen.getByText('Independently derived the optimal algorithm and handled key edge cases.')
+      ).toBeDefined();
     });
 
     expect(fetchSpy).toHaveBeenCalledWith('/api/v1/scorecards/dsa-token');
+    expect(fetchSpy).toHaveBeenCalledWith('/api/v1/rubrics/type-dsa');
+
     expect(supabase.rpc).not.toHaveBeenCalled();
     expect(supabase.from).not.toHaveBeenCalled();
 
     // Must render updated DSA structured description & example, NOT legacy LLD string
-    expect(
-      screen.getByText('Independently derived the optimal algorithm and handled key edge cases.')
-    ).toBeDefined();
     expect(
       screen.getByText('"Brute force is O(n^2), so let us use a hash map for O(n)."')
     ).toBeDefined();

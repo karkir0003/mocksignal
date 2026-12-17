@@ -12,6 +12,7 @@ const testEnv: WorkerApiEnv = {
 const sampleScorecard = {
   id: 'eval-1',
   candidate_name: 'Alex Rivera',
+  interview_type_id: '00000000-0000-0000-0000-000000000101',
   interview_type_name: 'DSA / LeetCode',
   question_title: 'LRU Cache',
   hireability: 'Strong Hire',
@@ -20,18 +21,14 @@ const sampleScorecard = {
   scores: [
     {
       criterion_key: 'optimality',
-      criterion_label: 'Old Optimality Label',
+      criterion_label: 'Optimality of Solution',
       score: 4,
       justification: 'Optimal O(1) operations.',
     },
   ],
 };
 
-function mockSupabaseScorecardFetch(options: {
-  rpcResponse?: Response | Error;
-  typesResponse?: Response | Error;
-  criteriaResponse?: Response | Error;
-}) {
+function mockSupabaseScorecardFetch(options: { rpcResponse?: Response | Error }) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
 
@@ -45,45 +42,6 @@ function mockSupabaseScorecardFetch(options: {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })
-      );
-    }
-
-    if (url.includes('/rest/v1/interview_types')) {
-      if (options.typesResponse instanceof Error) {
-        throw options.typesResponse;
-      }
-      return (
-        options.typesResponse ??
-        new Response(
-          JSON.stringify([
-            { id: 'type-dsa', slug: 'dsa', name: 'DSA / LeetCode', display_order: 1, is_active: true },
-            { id: 'type-lld', slug: 'lld', name: 'LLD Coding', display_order: 2, is_active: true },
-          ]),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        )
-      );
-    }
-
-    if (url.includes('/rest/v1/rubric_criteria')) {
-      if (options.criteriaResponse instanceof Error) {
-        throw options.criteriaResponse;
-      }
-      return (
-        options.criteriaResponse ??
-        new Response(
-          JSON.stringify([
-            {
-              id: 'dsa-opt',
-              interview_type_id: 'type-dsa',
-              criterion_key: 'optimality',
-              label: 'Optimality of Solution',
-              display_order: 1,
-              is_active: true,
-              scale_descriptions: { '4': { description: 'Derived optimal approach' } },
-            },
-          ]),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        )
       );
     }
 
@@ -123,21 +81,13 @@ describe('GET /api/v1/scorecards/:token', () => {
     expect(await res.json()).toEqual({ error: 'Evaluation scorecard not found' });
   });
 
-  it('returns 502 when upstream PostgREST/RPC returns HTTP error and 500 on network error', async () => {
+  it('returns 502 when upstream RPC returns HTTP error and 500 on network error', async () => {
     mockSupabaseScorecardFetch({
       rpcResponse: new Response(JSON.stringify({ message: 'RPC error' }), { status: 500 }),
     });
 
     const rpcFailRes = await apiApp.request(`/api/v1/scorecards/${VALID_TOKEN}`, {}, testEnv);
     expect(rpcFailRes.status).toBe(502);
-
-    vi.restoreAllMocks();
-    mockSupabaseScorecardFetch({
-      criteriaResponse: new Response(JSON.stringify({ message: 'Criteria error' }), { status: 500 }),
-    });
-
-    const criteriaFailRes = await apiApp.request(`/api/v1/scorecards/${VALID_TOKEN}`, {}, testEnv);
-    expect(criteriaFailRes.status).toBe(502);
 
     vi.restoreAllMocks();
     mockSupabaseScorecardFetch({
@@ -148,56 +98,17 @@ describe('GET /api/v1/scorecards/:token', () => {
     expect(netFailRes.status).toBe(500);
   });
 
-  it('returns 200 with enriched scorecard scores (no separate criteriaMap or internal DB fields) and private Cache-Control', async () => {
-    const fetchSpy = mockSupabaseScorecardFetch({
-      criteriaResponse: new Response(
-        JSON.stringify([
-          {
-            interview_type_id: 'type-dsa',
-            criterion_key: 'optimality',
-            label: 'Optimality of Solution',
-            scale_descriptions: { '4': { description: 'Derived optimal approach' } },
-          },
-          {
-            interview_type_id: 'type-lld',
-            criterion_key: 'optimality',
-            label: 'LLD Optimality',
-            scale_descriptions: { '4': 'Should be filtered out' },
-          },
-        ]),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      ),
-    });
+  it('returns 200 with scorecard (including interview_type_id) and private Cache-Control', async () => {
+    mockSupabaseScorecardFetch({});
 
     const res = await apiApp.request(`/api/v1/scorecards/${VALID_TOKEN}`, {}, testEnv);
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('private, max-age=60');
     const serverTiming = res.headers.get('Server-Timing') ?? '';
     expect(serverTiming).toContain('db_scorecard;dur=');
-    expect(serverTiming).toContain('db_tracks;dur=');
-    expect(serverTiming).toContain('db_rubric;dur=');
     expect(serverTiming).toContain('total;dur=');
 
     const body = await res.json();
-    expect(body.criteriaMap).toBeUndefined();
-    expect(body.scorecard).toEqual({
-      ...sampleScorecard,
-      scores: [
-        {
-          criterion_key: 'optimality',
-          criterion_label: 'Optimality of Solution',
-          score: 4,
-          justification: 'Optimal O(1) operations.',
-          scale_descriptions: { '4': { description: 'Derived optimal approach' } },
-        },
-      ],
-    });
-
-    const criteriaCall = fetchSpy.mock.calls.find(([url]) =>
-      String(url).includes('/rest/v1/rubric_criteria')
-    );
-    expect(criteriaCall?.[0]).toContain('interview_type_id=eq.type-dsa');
-    expect(criteriaCall?.[0]).not.toContain('display_order');
-    expect(criteriaCall?.[0]).not.toContain('select=id');
+    expect(body.scorecard).toEqual(sampleScorecard);
   });
 });
