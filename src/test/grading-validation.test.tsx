@@ -52,6 +52,20 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
     localStorage.clear();
     vi.clearAllMocks();
 
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/api/v1/rubrics/type-1')) {
+          return new Response(JSON.stringify({ interview_type_id: 'type-1', criteria: mockCriteria }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+      })
+    );
+
     vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
       user: { id: 'admin-1', email: 'admin@example.com' } as any,
       session: { access_token: 'fake-jwt' } as any,
@@ -141,8 +155,9 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
     expect(screen.getByText('Selection Required *')).toBeDefined();
 
     // 5. Verify Rubric criteria show "Score Required *" (unscored by default)
-    const requiredBadges = screen.getAllByText('Score Required *');
-    expect(requiredBadges.length).toBe(2);
+    await waitFor(() => {
+      expect(screen.getAllByText('Score Required *').length).toBe(2);
+    });
 
     // 6. Verify Rubric header counter shows 0/2 Scored
     expect(screen.getByText('0/2 Scored (Required)')).toBeDefined();

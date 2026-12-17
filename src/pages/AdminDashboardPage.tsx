@@ -214,7 +214,6 @@ export function AdminDashboardPage() {
       {activeTab === 'grade' && (
         <GradingFormTab
           interviewTypes={interviewTypes}
-          allCriteria={allCriteria}
           allQuestions={allQuestions}
           pastEvaluations={pastEvaluations}
           setAllQuestions={setAllQuestions}

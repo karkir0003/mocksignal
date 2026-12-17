@@ -87,4 +87,22 @@ describe('GET /api/v1/rubrics/:interview_type_id', () => {
     expect(requestedUrl).toContain(`interview_type_id=eq.${VALID_TYPE_ID}`);
     expect(requestedUrl).not.toContain('is_active=eq.true');
   });
+
+  it('filters to active criteria when active=true is requested', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify([sampleCriteria[0]]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    const res = await apiApp.request(`/api/v1/rubrics/${VALID_TYPE_ID}?active=true`, {}, testEnv);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.criteria).toEqual([sampleCriteria[0]]);
+
+    const requestedUrl = String(fetchSpy.mock.calls[0]?.[0]);
+    expect(requestedUrl).toContain(`interview_type_id=eq.${VALID_TYPE_ID}`);
+    expect(requestedUrl).toContain('is_active=eq.true');
+  });
 });

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, FormEvent } from 'react';
+import { useState, useEffect, useMemo, useCallback, FormEvent } from 'react';
 import { supabase } from '../../lib/supabase';
 import {
   InterviewType,
@@ -40,9 +40,54 @@ import {
 import { SCALE_LABELS } from './RubricStudioTab';
 import { RubricScaleDescription } from '../common/RubricScaleDescription';
 
+type CriterionDraft = {
+  score: number;
+  justification: string;
+  preview: boolean;
+};
+
+const RUBRIC_ROUTE_PATTERN = '/api/v1/rubrics/:interview_type_id';
+
+function buildCriterionDrafts(criteria: RubricCriterion[]): Record<string, CriterionDraft> {
+  return criteria.reduce<Record<string, CriterionDraft>>((drafts, criterion) => {
+    drafts[criterion.criterion_key] = { score: 0, justification: '', preview: false };
+    return drafts;
+  }, {});
+}
+
+async function readApiError(res: Response, fallback: string): Promise<string> {
+  const body: unknown = await res.json().catch(() => null);
+
+  if (body && typeof body === 'object' && 'error' in body) {
+    const message = (body as { error?: unknown }).error;
+    if (typeof message === 'string' && message.trim()) {
+      return message;
+    }
+  }
+
+  return fallback;
+}
+
+async function fetchActiveRubricCriteria(
+  interviewTypeId: string,
+  signal: AbortSignal
+): Promise<RubricCriterion[]> {
+  const res = await fetchApi(
+    RUBRIC_ROUTE_PATTERN,
+    `/api/v1/rubrics/${encodeURIComponent(interviewTypeId)}?active=true`,
+    { signal }
+  );
+
+  if (!res.ok) {
+    throw new Error(await readApiError(res, 'Failed to load rubric criteria'));
+  }
+
+  const body = (await res.json()) as { criteria?: RubricCriterion[] };
+  return Array.isArray(body.criteria) ? body.criteria : [];
+}
+
 interface GradingFormTabProps {
   interviewTypes: InterviewType[];
-  allCriteria: RubricCriterion[];
   allQuestions: Question[];
   pastEvaluations: AdminPastEvaluation[];
   setAllQuestions: React.Dispatch<React.SetStateAction<Question[]>>;
@@ -53,7 +98,6 @@ interface GradingFormTabProps {
 
 export function GradingFormTab({
   interviewTypes,
-  allCriteria,
   allQuestions,
   pastEvaluations,
   setAllQuestions,
@@ -77,16 +121,7 @@ export function GradingFormTab({
   const [previewOverall, setPreviewOverall] = useState(false);
 
   // Criteria State
-  const [criteriaState, setCriteriaState] = useState<
-    Record<
-      string,
-      {
-        score: number;
-        justification: string;
-        preview: boolean;
-      }
-    >
-  >({});
+  const [criteriaState, setCriteriaState] = useState<Record<string, CriterionDraft>>({});
   const [openComments, setOpenComments] = useState<Record<string, boolean>>({});
   const [rubricViewMode, setRubricViewMode] = useState<'cards' | 'table'>('cards');
   const [tableExpandedText, setTableExpandedText] = useState<boolean>(true);
@@ -97,6 +132,9 @@ export function GradingFormTab({
     candidateEmail: string;
   } | null>(null);
   const [resendingEvalId, setResendingEvalId] = useState<string | null>(null);
+  const [currentCriteria, setCurrentCriteria] = useState<RubricCriterion[]>([]);
+  const [isLoadingCriteria, setIsLoadingCriteria] = useState(false);
+  const [criteriaLoadError, setCriteriaLoadError] = useState<string | null>(null);
 
   // Proactively clear any legacy drafts from localStorage on mount
   useEffect(() => {
@@ -116,36 +154,54 @@ export function GradingFormTab({
     [interviewTypes, selectedTypeId]
   );
 
-  // Active track criteria
-  const currentCriteria = useMemo(() => {
-    if (!selectedTypeId) return [];
-    return allCriteria.filter((c) => c.interview_type_id === selectedTypeId);
-  }, [allCriteria, selectedTypeId]);
-
   // Questions filtered by active track
   const availableQuestions = useMemo(() => {
     if (!selectedTypeId) return [];
     return allQuestions.filter((q) => q.interview_type_id === selectedTypeId);
   }, [allQuestions, selectedTypeId]);
 
-  // Sync criteria state when track or criteria changes (unscored by default)
-  useEffect(() => {
-    if (currentCriteria.length === 0) return;
+  const clearRubricState = useCallback(() => {
+    setCurrentCriteria([]);
+    setCriteriaState({});
+    setCriteriaLoadError(null);
+    setIsLoadingCriteria(false);
+  }, []);
 
-    setCriteriaState((prev) => {
-      const updated = { ...prev };
-      for (const c of currentCriteria) {
-        if (!updated[c.criterion_key]) {
-          updated[c.criterion_key] = {
-            score: 0, // Unscored by default (scoring is required)
-            justification: '',
-            preview: false,
-          };
-        }
+  // Fetch active rubric criteria for the selected track via the Worker API (single source of truth).
+  useEffect(() => {
+    if (!selectedTypeId) {
+      clearRubricState();
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const loadCriteria = async () => {
+      setIsLoadingCriteria(true);
+      setCriteriaLoadError(null);
+
+      try {
+        const criteria = await fetchActiveRubricCriteria(selectedTypeId, controller.signal);
+        if (controller.signal.aborted) return;
+
+        setCurrentCriteria(criteria);
+        setCriteriaState(buildCriterionDrafts(criteria));
+      } catch (err) {
+        if (controller.signal.aborted) return;
+
+        const e = err as Error;
+        console.error('Failed to load rubric criteria:', e);
+        setCurrentCriteria([]);
+        setCriteriaLoadError(e.message || 'Could not load active rubric criteria for this track.');
+        showError('Failed to load rubric', e.message || 'Could not load active rubric criteria for this track.');
+      } finally {
+        if (!controller.signal.aborted) setIsLoadingCriteria(false);
       }
-      return updated;
-    });
-  }, [currentCriteria]);
+    };
+
+    void loadCriteria();
+    return () => controller.abort();
+  }, [selectedTypeId, clearRubricState, showError]);
 
   // Track scored criteria count
   const scoredCriteriaCount = useMemo(() => {
@@ -173,7 +229,7 @@ export function GradingFormTab({
       setCustomQuestionTitle('');
       setHireability(null);
       setOverallFeedback('');
-      setCriteriaState({});
+      clearRubricState();
       info('Form Reset', 'All selections and fields have been cleared.');
     }
   };
@@ -222,6 +278,28 @@ export function GradingFormTab({
 
     if (!overallFeedback.trim()) {
       showError('Overall Feedback missing', 'Please provide high-level qualitative feedback for the candidate');
+      return;
+    }
+
+    const rubricIssue = isLoadingCriteria
+      ? {
+          title: 'Rubric still loading',
+          message: 'Please wait for the active rubric criteria to load before submitting.',
+        }
+      : criteriaLoadError
+      ? {
+          title: 'Rubric not loaded',
+          message: 'Active rubric criteria could not be loaded for this track. Re-select the track to retry.',
+        }
+      : currentCriteria.length === 0
+      ? {
+          title: 'No active rubric',
+          message: 'This track has no active rubric criteria. Configure the rubric before grading.',
+        }
+      : null;
+
+    if (rubricIssue) {
+      showError(rubricIssue.title, rubricIssue.message);
       return;
     }
 
@@ -392,7 +470,7 @@ export function GradingFormTab({
       setCustomQuestionTitle('');
       setHireability(null);
       setOverallFeedback('');
-      setCriteriaState({});
+      clearRubricState();
 
       onEvaluationPublished();
     } catch (err: unknown) {
@@ -453,6 +531,16 @@ export function GradingFormTab({
       setResendingEvalId(null);
     }
   };
+
+  const hasRubricBlockingIssue =
+    !!selectedTypeId && (isLoadingCriteria || !!criteriaLoadError || currentCriteria.length === 0);
+  const submitButtonTitle = isLoadingCriteria
+    ? 'Loading active rubric criteria…'
+    : criteriaLoadError
+    ? 'Active rubric failed to load'
+    : selectedTypeId && currentCriteria.length === 0
+    ? 'No active rubric criteria for this track'
+    : undefined;
 
   return (
     <>
@@ -621,13 +709,8 @@ export function GradingFormTab({
                         setSelectedTypeId(type.id);
                         setSelectedQuestionId('');
                         setCustomQuestionTitle('');
-                        // Clean unscored state for the newly selected track
-                        const newCriteria = allCriteria.filter((c) => c.interview_type_id === type.id);
-                        const freshState: Record<string, { score: number; justification: string; preview: boolean }> = {};
-                        for (const c of newCriteria) {
-                          freshState[c.criterion_key] = { score: 0, justification: '', preview: false };
-                        }
-                        setCriteriaState(freshState);
+                        clearRubricState();
+                        setIsLoadingCriteria(true);
                       }
                     }}
                     className={`px-4 py-2 rounded-xl text-sm font-semibold transition border ${
@@ -911,9 +994,20 @@ export function GradingFormTab({
                 Please select an interview track above (e.g. DSA / LeetCode, LLD Coding, System Design) to load its calibrated scoring rubrics.
               </p>
             </div>
+          ) : isLoadingCriteria ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
+              <Loader2 className="h-6 w-6 animate-spin text-blue-600 mx-auto" />
+              <p className="text-sm text-slate-600">Loading active rubric criteria…</p>
+            </div>
+          ) : criteriaLoadError ? (
+            <div className="bg-white rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center space-y-2">
+              <h3 className="text-sm font-bold text-rose-800">Couldn’t load active rubric</h3>
+              <p className="text-xs text-rose-700">{criteriaLoadError}</p>
+              <p className="text-xs text-rose-700">Re-select the track to retry. Publishing is blocked until the rubric loads.</p>
+            </div>
           ) : currentCriteria.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-sm text-slate-500">
-              No active rubric criteria found for this track. Configure criteria in Supabase.
+              No active rubric criteria found for this track. Configure criteria in the Rubric Calibration Studio.
             </div>
           ) : rubricViewMode === 'cards' ? (
             /* Cards View */
@@ -1354,8 +1448,9 @@ export function GradingFormTab({
 
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || hasRubricBlockingIssue}
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 disabled:opacity-50 transition"
+            title={submitButtonTitle}
           >
             {isSubmitting ? (
               <>
