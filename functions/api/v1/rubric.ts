@@ -8,7 +8,7 @@ import { isValidUuid } from '../_shared/validation';
 export const rubricRoutes = new Hono<{ Bindings: WorkerApiEnv }>();
 
 /**
- * GET /v1/rubric/:interview_type_id
+ * GET /api/v1/rubrics/:interview_type_id
  * Get the latest rubric for a given interview type id
  */
 

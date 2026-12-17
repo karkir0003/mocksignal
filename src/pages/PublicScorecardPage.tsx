@@ -174,7 +174,7 @@ export function PublicScorecardPage() {
     };
   }, [token]);
 
-  // Fetch track-scoped rubric scales via /api/v1/rubric/:interview_type_id
+  // Fetch track-scoped rubric scales via /api/v1/rubrics/:interview_type_id
   useEffect(() => {
     const interviewTypeId = scorecard?.interview_type_id;
     if (!interviewTypeId) return;
