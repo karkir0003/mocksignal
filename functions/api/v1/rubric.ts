@@ -9,7 +9,10 @@ export const rubricRoutes = new Hono<{ Bindings: WorkerApiEnv }>();
 
 /**
  * GET /api/v1/rubrics/:interview_type_id
- * Get the latest rubric for a given interview type id
+ * Get rubric criteria for a given interview type id.
+ *
+ * By default this returns every criterion for the track (active and inactive).
+ * Pass `?active=true` to filter to the active/current rubric only.
  */
 
 rubricRoutes.get('/:interview_type_id', async (c) => {
@@ -23,8 +26,11 @@ rubricRoutes.get('/:interview_type_id', async (c) => {
     return c.json({ error: 'Internal server error' }, 500);
   }
 
+  const activeOnly = c.req.query('active') === 'true';
+
   try {
-    const path = `/rest/v1/rubric_criteria?select=id,interview_type_id,criterion_key,label,scale_descriptions,display_order,is_active&interview_type_id=eq.${encodeURIComponent(interviewTypeId)}&order=display_order.asc`;
+    const activeFilter = activeOnly ? '&is_active=eq.true' : '';
+    const path = `/rest/v1/rubric_criteria?select=id,interview_type_id,criterion_key,label,scale_descriptions,display_order,is_active&interview_type_id=eq.${encodeURIComponent(interviewTypeId)}${activeFilter}&order=display_order.asc`;
 
     const res = await wrapTime(
       c,
@@ -44,10 +50,12 @@ rubricRoutes.get('/:interview_type_id', async (c) => {
      * We set the cache to public with max-age=300 (5 minutes) to allow this data to be served across all users
      * and balance between data freshness and endpoint latency
      */
+    const criteria = Array.isArray(res.data) ? res.data : [];
+
     c.header('Cache-Control', 'public, max-age=300');
     return c.json({
       interview_type_id: interviewTypeId,
-      criteria: Array.isArray(res.data) ? res.data : [],
+      criteria,
     });
   } catch {
     return c.json({ error: 'Failed to load rubric criteria' }, 500);
