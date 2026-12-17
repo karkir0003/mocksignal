@@ -32,9 +32,11 @@ if [ "$DRY_RUN" = false ]; then
     fi
     git checkout "$BASE_BRANCH"
   fi
-  git pull --prune origin "$BASE_BRANCH"
+  git pull origin "$BASE_BRANCH"
+  git fetch --prune origin
 else
   echo "🔍 Dry-run against origin/$BASE_BRANCH (no branches will be deleted)..."
+  git fetch --prune origin
 fi
 
 OPEN_PRS=$(gh pr list --state open --limit 100 --json headRefName --jq '.[].headRefName' 2>/dev/null || true)
@@ -88,7 +90,7 @@ while IFS='|' read -r branch sha; do
     if [ "$DRY_RUN" = true ]; then
       echo "  [dry-run] Would delete remote branch: origin/$branch"
     else
-      git push origin --delete "$branch"
+      git push origin --delete "$branch" || echo "  (already deleted on remote: origin/$branch)"
     fi
   fi
 done < <(git for-each-ref --format='%(refname:short)|%(objectname)' refs/remotes/origin | sed 's|^origin/||')
