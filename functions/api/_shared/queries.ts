@@ -157,3 +157,61 @@ export function getActiveQuestions(
     { token: params.token }
   );
 }
+
+export interface SubmitEvaluationScoreInput {
+  criterion_key: string;
+  score: number;
+  justification: string;
+}
+
+export interface SubmitEvaluationInput {
+  candidate_email: string;
+  candidate_name: string;
+  interview_type_id: string;
+  question_id: string | null;
+  question_title: string | null;
+  save_question_to_bank: boolean;
+  hireability: 'No Hire' | 'Partial Hire' | 'Hire' | 'Strong Hire';
+  overall_feedback: string;
+  interviewed_at: string | null;
+  scores: SubmitEvaluationScoreInput[];
+}
+
+export interface SubmitEvaluationResult {
+  evaluation_id: string;
+  public_token: string;
+  candidate_id: string;
+  question_id: string | null;
+  question_created: boolean;
+}
+
+/**
+ * Calls the atomic `public.submit_evaluation` Postgres RPC using the caller's JWT.
+ * Database-level auth and role checks enforce defense-in-depth alongside Worker checks.
+ */
+export function submitEvaluation(
+  config: SupabaseConfig,
+  params: { token: string; input: SubmitEvaluationInput }
+) {
+  const { input } = params;
+  return fetchSupabaseJson<SubmitEvaluationResult>(
+    config,
+    '/rest/v1/rpc/submit_evaluation',
+    {
+      method: 'POST',
+      token: params.token,
+      body: {
+        p_candidate_email: input.candidate_email,
+        p_candidate_name: input.candidate_name,
+        p_interview_type_id: input.interview_type_id,
+        p_question_id: input.question_id,
+        p_question_title: input.question_title,
+        p_save_question_to_bank: input.save_question_to_bank,
+        p_hireability: input.hireability,
+        p_overall_feedback: input.overall_feedback,
+        p_interviewed_at: input.interviewed_at,
+        p_scores: input.scores,
+      },
+    }
+  );
+}
