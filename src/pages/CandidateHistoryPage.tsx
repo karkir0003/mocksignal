@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { trackEvent } from '../lib/analytics';
+import { fetchApi } from '../lib/apiClient';
 import { SessionFilterBar } from '../components/history/SessionFilterBar';
 import { CandidateStatsOverview } from '../components/history/CandidateStatsOverview';
 import { SessionsTable } from '../components/history/SessionsTable';
@@ -51,37 +52,33 @@ export function CandidateHistoryPage() {
         }
         setError(null);
 
-        const baseSelect = `
-          id,
-          public_token,
-          candidate_id,
-          interview_type_name,
-          question_title,
-          hireability,
-          interviewed_at,
-          created_at,
-          evaluation_scores (criterion_key, criterion_label, score)
-        `;
-        const selectFields = canGrade
-          ? `${baseSelect}, candidates (id, full_name, email)`
-          : baseSelect;
-
-        // RLS filters candidate rows to the signed-in user's email; staff queries are bounded by staffLimit.
-        const baseQuery = supabase
-          .from('evaluations')
-          .select(selectFields)
-          .order('interviewed_at', { ascending: false })
-          .order('created_at', { ascending: false });
-
-        const { data, error: fetchError } = canGrade
-          ? await baseQuery.limit(staffLimit + 1)
-          : await baseQuery;
-
-        if (fetchError) {
-          throw fetchError;
+        // Fetch via the Worker API endpoint
+        const resGetSession = await supabase.auth.getSession();
+        const session = resGetSession.data.session;
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
+        if (session?.access_token) {
+          headers['Authorization'] = `Bearer ${session.access_token}`;
         }
 
-        const rows = (data as unknown as HistoryEvaluation[]) || [];
+        const res = await fetchApi('/api/v1/history', '/api/v1/history', {
+          headers,
+        });
+
+        if (!res.ok) {
+          if (res.status === 401) {
+            // Token expired or invalid - sign out and reset
+            await supabase.auth.signOut({ scope: 'local' });
+            setIsLoading(false);
+            return;
+          }
+          throw new Error(`Failed to load evaluations: ${res.status}`);
+        }
+
+        const data = (await res.json()) as { evaluations?: HistoryEvaluation[] };
+        const rows = Array.isArray(data.evaluations) ? data.evaluations : [];
+
         if (canGrade) {
           setHasMoreSessions(rows.length > staffLimit);
           setEvaluations(rows.slice(0, staffLimit));
