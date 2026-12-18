@@ -87,6 +87,24 @@ async function fetchActiveQuestions(): Promise<Question[]> {
   return Array.isArray(data.questions) ? data.questions : [];
 }
 
+async function fetchAllActiveCriteria(
+  interviewTypes: InterviewType[]
+): Promise<RubricCriterion[]> {
+  const results = await Promise.all(
+    interviewTypes.map(async (type) => {
+      const url = `/api/v1/rubrics/${encodeURIComponent(type.id)}?active=true`;
+      const res = await fetchApi('/api/v1/rubrics/:interview_type_id', url);
+      if (!res.ok) {
+        throw new Error(`Failed to load rubric criteria for ${type.name}: ${res.status}`);
+      }
+      const data = (await res.json()) as { criteria?: RubricCriterion[] };
+      return Array.isArray(data.criteria) ? data.criteria : [];
+    })
+  );
+
+  return results.flat();
+}
+
 
 export function AdminDashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -118,25 +136,17 @@ export function AdminDashboardPage() {
     try {
       setIsLoadingRefData(true);
 
-      const [types, criteriaRes, questions, recentEvals] = await Promise.all([
+      const [types, questions, recentEvals] = await Promise.all([
         fetchInterviewTypes(),
-        supabase
-          .from('rubric_criteria')
-          .select('id, interview_type_id, criterion_key, label, scale_descriptions, display_order, is_active')
-          .eq('is_active', true)
-          .order('display_order'),
         fetchActiveQuestions(),
         fetchRecentEvaluations(),
       ]);
+      
+      const criteria = await fetchAllActiveCriteria(types);
 
       setInterviewTypes(types);
-
-      if (criteriaRes.data) {
-        setAllCriteria(criteriaRes.data as RubricCriterion[]);
-      }
-
+      setAllCriteria(criteria);
       setAllQuestions(questions);
-
       setPastEvaluations(recentEvals);
     } catch (err: unknown) {
       const e = err as Error;
