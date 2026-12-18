@@ -7,7 +7,7 @@ import { historyRoutes } from './v1/history';
 import { reportsRoutes } from './v1/reports';
 import { scorecardRoutes } from './v1/scorecards';
 import { rubricRoutes } from './v1/rubric';
-
+import { evaluationsRoutes } from './v1/evaluations';
 /**
  * Creates the Hono API application mounted under `/api`.
  */
@@ -17,7 +17,6 @@ export function createApiApp() {
   app.use('*', timing());
 
   app.onError((err, c) => {
-    console.error('API error:', err);
     return c.json({ error: err.message || 'Internal server error' }, 500);
   });
 
@@ -30,6 +29,7 @@ export function createApiApp() {
   v1.route('/scorecards', scorecardRoutes);
   v1.route('/reports', reportsRoutes);
   v1.route('/rubrics', rubricRoutes);
+  v1.route('/evaluations', evaluationsRoutes);
   app.route('/v1', v1);
 
   return app;
