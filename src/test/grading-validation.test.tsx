@@ -113,19 +113,8 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
       refreshProfile: vi.fn(),
     });
 
-    vi.spyOn(supabase, 'from').mockImplementation((table: string) => {
-      if (table === 'rubric_criteria') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({ data: mockCriteria, error: null }),
-            }),
-          }),
-        } as any;
-      }
-      return {
-        select: vi.fn().mockResolvedValue({ data: [], error: null }),
-      } as any;
+    vi.spyOn(supabase, 'from').mockImplementation(() => {
+      throw new Error('AdminDashboardPage should not query Supabase tables directly');
     });
   });
 
@@ -313,19 +302,8 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
       evaluation_scores: [],
     };
 
-    const otherSelectSpies: Array<ReturnType<typeof vi.fn>> = [];
-
-    vi.spyOn(supabase, 'from').mockImplementation((table: string) => {
-      if (table === 'rubric_criteria') {
-        const select = vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({ data: mockCriteria, error: null }),
-          }),
-        });
-        otherSelectSpies.push(select);
-        return { select } as any;
-      }
-      return {} as any;
+    const fromSpy = vi.spyOn(supabase, 'from').mockImplementation(() => {
+      throw new Error('AdminDashboardPage should not query Supabase tables directly');
     });
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -339,6 +317,12 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
       if (url === '/api/v1/questions') {
         return new Response(
           JSON.stringify({ questions: mockQuestions }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('/api/v1/rubrics/type-1')) {
+        return new Response(
+          JSON.stringify({ interview_type_id: 'type-1', criteria: mockCriteria }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
       }
@@ -369,6 +353,7 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
       expect(screen.queryByText('Loading interview rubrics and questions...')).toBeNull();
     });
 
+    expect(fromSpy).not.toHaveBeenCalled();
     expect(fetchSpy).toHaveBeenCalledWith(
       '/api/v1/interview-types',
       expect.objectContaining({ headers: expect.any(Object) })
@@ -377,15 +362,11 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
       '/api/v1/questions',
       expect.objectContaining({ headers: expect.any(Object) })
     );
+    expect(fetchSpy).toHaveBeenCalledWith('/api/v1/rubrics/type-1?active=true');
     expect(fetchSpy).toHaveBeenCalledWith(
       '/api/v1/evaluations?limit=30&offset=0',
       expect.objectContaining({ headers: expect.any(Object) })
     );
-    for (const spy of otherSelectSpies) {
-      const arg = String(spy.mock.calls[0]?.[0] || '');
-      expect(arg).toBeTruthy();
-      expect(arg).not.toContain('*');
-    }
 
     const resendBtn = screen.getByRole('button', { name: /resend email/i });
     expect(resendBtn).toBeDefined();
