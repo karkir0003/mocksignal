@@ -327,6 +327,14 @@ export function GradingFormTab({
       const normalizedEmail = candidateEmail.trim().toLowerCase();
 
       // Step 1: Atomically submit evaluation via Worker API (replaces 4 direct Supabase writes)
+      const { data: { session } } = await supabase.auth.getSession();
+      const authHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (session?.access_token) {
+        authHeaders['Authorization'] = `Bearer ${session.access_token}`;
+      }
+
       const scores = currentCriteria.map((criterion) => {
         const state = criteriaState[criterion.criterion_key] || { score: 0, justification: '' };
         return {
@@ -338,9 +346,7 @@ export function GradingFormTab({
 
       const submitRes = await fetchApi('/api/v1/evaluations', '/api/v1/evaluations', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: authHeaders,
         body: JSON.stringify({
           candidate_email: normalizedEmail,
           candidate_name: candidateName.trim(),
