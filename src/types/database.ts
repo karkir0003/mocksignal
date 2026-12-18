@@ -133,6 +133,7 @@ export interface Database {
           id: string;
           public_token: string;
           candidate_id: string;
+          interviewer_id: string | null;
           interview_type_id: string;
           question_id: string | null;
           interview_type_name: string;
@@ -146,6 +147,7 @@ export interface Database {
           id?: string;
           public_token?: string;
           candidate_id: string;
+          interviewer_id?: string | null;
           interview_type_id: string;
           question_id?: string | null;
           interview_type_name: string;
@@ -159,6 +161,7 @@ export interface Database {
           id?: string;
           public_token?: string;
           candidate_id?: string;
+          interviewer_id?: string | null;
           interview_type_id?: string;
           question_id?: string | null;
           interview_type_name?: string;
@@ -212,6 +215,21 @@ export interface Database {
       get_evaluation_by_token: {
         Args: {
           p_token: string;
+        };
+        Returns: Json;
+      };
+      submit_evaluation: {
+        Args: {
+          p_candidate_email: string;
+          p_candidate_name: string;
+          p_interview_type_id: string;
+          p_question_id: string | null;
+          p_question_title: string | null;
+          p_save_question_to_bank: boolean;
+          p_hireability: HireabilityVerdict;
+          p_overall_feedback: string;
+          p_interviewed_at: string | null;
+          p_scores: Json;
         };
         Returns: Json;
       };

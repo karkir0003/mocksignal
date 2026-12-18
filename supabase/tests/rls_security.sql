@@ -106,3 +106,286 @@ BEGIN
 
   RAISE NOTICE 'SUCCESS: All Row-Level Security (RLS) isolation and admin privilege assertions passed!';
 END $$;
+
+-- ==============================================================================
+-- Automated Atomic Submit RPC Verification Test (public.submit_evaluation)
+-- ==============================================================================
+-- Runs inside a rolled-back subtransaction so test records never pollute the DB.
+-- ==============================================================================
+DO $$
+DECLARE
+  v_admin_id          uuid;
+  v_candidate_id      uuid;
+  v_track_id          uuid;
+  v_other_track_id    uuid;
+  v_other_question_id uuid;
+  v_valid_scores      jsonb;
+  v_invalid_scores    jsonb;
+  v_partial_scores    jsonb;
+  v_result            jsonb;
+  v_eval_id           uuid;
+  v_first_question_id uuid;
+  v_count             int;
+  v_interviewer_id    uuid;
+  v_candidate_name    text;
+  v_raised_errcode    text;
+  v_test_email        text := 'rpc-test-candidate@example.com';
+  v_test_question     text := 'RPC Test Custom Question 9999';
+  v_rollback_email    text := 'rpc-rollback-candidate@example.com';
+  v_rollback_question text := 'RPC Rollback Question 9999';
+BEGIN
+  -- Setup synthetic accounts and active track/rubric data
+  SELECT id INTO v_admin_id FROM public.profiles WHERE role = 'admin' LIMIT 1;
+  SELECT id INTO v_candidate_id FROM public.profiles WHERE role = 'candidate' LIMIT 1;
+
+  SELECT it.id
+    INTO v_track_id
+  FROM public.interview_types it
+  WHERE it.is_active = true
+    AND EXISTS (
+      SELECT 1 FROM public.rubric_criteria rc
+      WHERE rc.interview_type_id = it.id AND rc.is_active = true
+    )
+  ORDER BY it.display_order
+  LIMIT 1;
+
+  SELECT it.id
+    INTO v_other_track_id
+  FROM public.interview_types it
+  WHERE it.id <> v_track_id
+    AND EXISTS (
+      SELECT 1 FROM public.questions q
+      WHERE q.interview_type_id = it.id
+    )
+  LIMIT 1;
+
+  IF v_admin_id IS NULL OR v_candidate_id IS NULL OR v_track_id IS NULL THEN
+    RAISE EXCEPTION 'RPC TEST SETUP FAILED: Missing admin, candidate, or active track with rubric criteria';
+  END IF;
+
+  SELECT jsonb_agg(
+    jsonb_build_object(
+      'criterion_key', rc.criterion_key,
+      'score', 4,
+      'justification', 'Solid performance'
+    )
+  )
+    INTO v_valid_scores
+  FROM public.rubric_criteria rc
+  WHERE rc.interview_type_id = v_track_id
+    AND rc.is_active = true;
+
+  -- Build an invalid scores payload (score = 6)
+  SELECT jsonb_agg(
+    jsonb_build_object(
+      'criterion_key', elem ->> 'criterion_key',
+      'score', CASE WHEN ord = 1 THEN 6 ELSE 4 END,
+      'justification', 'Test'
+    )
+  )
+    INTO v_invalid_scores
+  FROM jsonb_array_elements(v_valid_scores) WITH ORDINALITY AS t(elem, ord);
+
+  -- Build a partial scores payload (drops one criterion)
+  SELECT COALESCE(jsonb_agg(elem), '[]'::jsonb)
+    INTO v_partial_scores
+  FROM jsonb_array_elements(v_valid_scores) WITH ORDINALITY AS t(elem, ord)
+  WHERE ord > 1;
+
+  -- Wrap all test mutations so they roll back cleanly at the end
+  BEGIN
+    -- TEST 1: anon CANNOT execute submit_evaluation
+    PERFORM set_config('request.jwt.claim.sub', '', true);
+    PERFORM set_config('request.jwt.claim.role', 'anon', true);
+    PERFORM set_config('role', 'anon', true);
+
+    v_raised_errcode := NULL;
+    BEGIN
+      PERFORM public.submit_evaluation(
+        v_rollback_email, 'Anon User', v_track_id, NULL, v_rollback_question,
+        true, 'Hire', 'Feedback', current_date, v_valid_scores
+      );
+    EXCEPTION WHEN OTHERS THEN
+      v_raised_errcode := SQLSTATE;
+    END;
+
+    IF v_raised_errcode IS DISTINCT FROM '42501' THEN
+      RAISE EXCEPTION 'RPC SECURITY BREACH: Expected 42501 for anon, got %', COALESCE(v_raised_errcode, 'NO ERROR');
+    END IF;
+
+    -- TEST 2: candidate CANNOT execute submit_evaluation
+    PERFORM set_config('request.jwt.claim.sub', v_candidate_id::text, true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('role', 'authenticated', true);
+
+    v_raised_errcode := NULL;
+    BEGIN
+      PERFORM public.submit_evaluation(
+        v_rollback_email, 'Cand User', v_track_id, NULL, v_rollback_question,
+        true, 'Hire', 'Feedback', current_date, v_valid_scores
+      );
+    EXCEPTION WHEN OTHERS THEN
+      v_raised_errcode := SQLSTATE;
+    END;
+
+    IF v_raised_errcode IS DISTINCT FROM '42501' THEN
+      RAISE EXCEPTION 'RPC SECURITY BREACH: Expected 42501 for candidate, got %', COALESCE(v_raised_errcode, 'NO ERROR');
+    END IF;
+
+    -- Switch to admin for functional, validation, and rollback tests
+    PERFORM set_config('request.jwt.claim.sub', v_admin_id::text, true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('role', 'authenticated', true);
+
+    -- TEST 3: Admin happy path with new custom question saved to bank
+    v_result := public.submit_evaluation(
+      '  RPC-Test-Candidate@Example.COM  ',
+      'Initial Name',
+      v_track_id,
+      NULL,
+      v_test_question,
+      true,
+      'Hire',
+      'Great work overall.',
+      current_date,
+      v_valid_scores
+    );
+
+    v_eval_id := (v_result ->> 'evaluation_id')::uuid;
+    v_first_question_id := (v_result ->> 'question_id')::uuid;
+
+    IF (v_result ->> 'question_created')::boolean IS DISTINCT FROM true THEN
+      RAISE EXCEPTION 'RPC TEST FAILED: Expected question_created = true, got %', v_result;
+    END IF;
+
+    SELECT e.interviewer_id INTO v_interviewer_id FROM public.evaluations e WHERE e.id = v_eval_id;
+    IF v_interviewer_id IS DISTINCT FROM v_admin_id THEN
+      RAISE EXCEPTION 'RPC TEST FAILED: Expected interviewer_id %, got %', v_admin_id, v_interviewer_id;
+    END IF;
+
+    SELECT COUNT(*) INTO v_count FROM public.evaluation_scores WHERE evaluation_id = v_eval_id;
+    IF v_count <> jsonb_array_length(v_valid_scores) THEN
+      RAISE EXCEPTION 'RPC TEST FAILED: Expected % scores, got %', jsonb_array_length(v_valid_scores), v_count;
+    END IF;
+
+    -- TEST 4: Duplicate email updates full_name; duplicate question is reused (question_created = false)
+    v_result := public.submit_evaluation(
+      v_test_email,
+      'Updated Name',
+      v_track_id,
+      NULL,
+      v_test_question,
+      true,
+      'Strong Hire',
+      'Even better second run.',
+      current_date,
+      v_valid_scores
+    );
+
+    IF (v_result ->> 'question_created')::boolean IS DISTINCT FROM false THEN
+      RAISE EXCEPTION 'RPC TEST FAILED: Expected question_created = false on duplicate title, got %', v_result;
+    END IF;
+
+    IF (v_result ->> 'question_id')::uuid IS DISTINCT FROM v_first_question_id THEN
+      RAISE EXCEPTION 'RPC TEST FAILED: Expected reused question_id %, got %', v_first_question_id, v_result ->> 'question_id';
+    END IF;
+
+    SELECT c.full_name INTO v_candidate_name FROM public.candidates c WHERE c.email = v_test_email;
+    IF v_candidate_name IS DISTINCT FROM 'Updated Name' THEN
+      RAISE EXCEPTION 'RPC TEST FAILED: Expected candidate full_name Updated Name, got %', v_candidate_name;
+    END IF;
+
+    -- TEST 5: Custom question NOT saved to bank leaves question_id NULL
+    v_result := public.submit_evaluation(
+      v_test_email,
+      'Updated Name',
+      v_track_id,
+      NULL,
+      'Ad-hoc Unsaved Prompt',
+      false,
+      'Partial Hire',
+      'Unsaved prompt feedback.',
+      NULL,
+      v_valid_scores
+    );
+
+    IF (v_result ->> 'question_id') IS NOT NULL OR (v_result ->> 'question_created')::boolean IS DISTINCT FROM false THEN
+      RAISE EXCEPTION 'RPC TEST FAILED: Expected null question_id and question_created = false, got %', v_result;
+    END IF;
+
+    -- TEST 6: Question from wrong interview_type_id rejected with 22023
+    IF v_other_track_id IS NOT NULL THEN
+      SELECT q.id INTO v_other_question_id FROM public.questions q WHERE q.interview_type_id = v_other_track_id LIMIT 1;
+      v_raised_errcode := NULL;
+      BEGIN
+        PERFORM public.submit_evaluation(
+          v_test_email, 'Updated Name', v_track_id, v_other_question_id, NULL,
+          false, 'Hire', 'Mismatch test.', current_date, v_valid_scores
+        );
+      EXCEPTION WHEN OTHERS THEN
+        v_raised_errcode := SQLSTATE;
+      END;
+
+      IF v_raised_errcode IS DISTINCT FROM '22023' THEN
+        RAISE EXCEPTION 'RPC TEST FAILED: Expected 22023 for mismatched question_id, got %', COALESCE(v_raised_errcode, 'NO ERROR');
+      END IF;
+    END IF;
+
+    -- TEST 7: Incomplete rubric scores rejected with 22023 (when track has > 1 criterion)
+    IF jsonb_array_length(v_valid_scores) > 1 THEN
+      v_raised_errcode := NULL;
+      BEGIN
+        PERFORM public.submit_evaluation(
+          v_rollback_email, 'Rollback User', v_track_id, NULL, v_rollback_question,
+          true, 'Hire', 'Partial scores test.', current_date, v_partial_scores
+        );
+      EXCEPTION WHEN OTHERS THEN
+        v_raised_errcode := SQLSTATE;
+      END;
+
+      IF v_raised_errcode IS DISTINCT FROM '22023' THEN
+        RAISE EXCEPTION 'RPC TEST FAILED: Expected 22023 for incomplete rubric scores, got %', COALESCE(v_raised_errcode, 'NO ERROR');
+      END IF;
+    END IF;
+
+    -- TEST 8: Atomic rollback on invalid score (score = 6) leaves ZERO orphaned rows
+    v_raised_errcode := NULL;
+    BEGIN
+      PERFORM public.submit_evaluation(
+        v_rollback_email, 'Rollback User', v_track_id, NULL, v_rollback_question,
+        true, 'Hire', 'Rollback test.', current_date, v_invalid_scores
+      );
+    EXCEPTION WHEN OTHERS THEN
+      v_raised_errcode := SQLSTATE;
+    END;
+
+    IF v_raised_errcode IS DISTINCT FROM '22023' THEN
+      RAISE EXCEPTION 'RPC TEST FAILED: Expected 22023 for score = 6, got %', COALESCE(v_raised_errcode, 'NO ERROR');
+    END IF;
+
+    SELECT COUNT(*) INTO v_count FROM public.candidates WHERE email = v_rollback_email;
+    IF v_count <> 0 THEN
+      RAISE EXCEPTION 'RPC ATOMICITY BREACH: Orphaned candidate row found after failed submission!';
+    END IF;
+
+    SELECT COUNT(*) INTO v_count FROM public.questions WHERE title = v_rollback_question;
+    IF v_count <> 0 THEN
+      RAISE EXCEPTION 'RPC ATOMICITY BREACH: Orphaned question row found after failed submission!';
+    END IF;
+
+    SELECT COUNT(*) INTO v_count FROM public.evaluations WHERE question_title = v_rollback_question;
+    IF v_count <> 0 THEN
+      RAISE EXCEPTION 'RPC ATOMICITY BREACH: Orphaned evaluation row found after failed submission!';
+    END IF;
+
+    -- Deliberately roll back all test mutations
+    RAISE EXCEPTION '__RPC_TEST_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__RPC_TEST_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All public.submit_evaluation RPC security, validation, idempotency, and atomicity assertions passed!';
+END $$;
