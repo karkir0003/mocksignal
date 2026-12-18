@@ -373,6 +373,7 @@ export function GradingFormTab({
         question_created: boolean;
       };
 
+      // Step 1.5: Update the available questions in a new question created scenario
       if (submitData.question_created && submitData.question_id) {
         setAllQuestions((prev) => [
           ...prev,
@@ -392,7 +393,7 @@ export function GradingFormTab({
 
       const shareUrl = `${window.location.origin}/r/${evalData.public_token}`;
 
-      // Step 5: Send email report via Cloudflare Pages Function
+      // Step 2: Send email report via Cloudflare Pages Function
       try {
         const { data: { session } } = await supabase.auth.getSession();
         const headers: Record<string, string> = {
