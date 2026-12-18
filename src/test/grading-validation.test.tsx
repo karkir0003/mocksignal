@@ -44,7 +44,7 @@ const mockCriteria = [
 ];
 
 const mockQuestions = [
-  { id: 'q-1', interview_type_id: 'type-1', title: 'LRU Cache', is_active: true },
+  { id: 'q-1', interview_type_id: 'type-1', title: 'LRU Cache' },
 ];
 
 describe('Grade Interview Page: Defaults & Required Field Validations', () => {
@@ -56,9 +56,18 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.includes('/api/v1/interview-types')) {
+        if (url === '/api/v1/interview-types') {
           return new Response(
             JSON.stringify({ interview_types: mockInterviewTypes }),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }
+          );
+        }
+        if (url === '/api/v1/questions') {
+          return new Response(
+            JSON.stringify({ questions: mockQuestions }),
             {
               status: 200,
               headers: { 'Content-Type': 'application/json' },
@@ -110,15 +119,6 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
           select: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
               order: vi.fn().mockResolvedValue({ data: mockCriteria, error: null }),
-            }),
-          }),
-        } as any;
-      }
-      if (table === 'questions') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({ data: mockQuestions, error: null }),
             }),
           }),
         } as any;
@@ -325,15 +325,6 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
         otherSelectSpies.push(select);
         return { select } as any;
       }
-      if (table === 'questions') {
-        const select = vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({ data: mockQuestions, error: null }),
-          }),
-        });
-        otherSelectSpies.push(select);
-        return { select } as any;
-      }
       return {} as any;
     });
 
@@ -342,6 +333,12 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
       if (url === '/api/v1/interview-types') {
         return new Response(
           JSON.stringify({ interview_types: mockInterviewTypes }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url === '/api/v1/questions') {
+        return new Response(
+          JSON.stringify({ questions: mockQuestions }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
       }
@@ -374,6 +371,10 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
 
     expect(fetchSpy).toHaveBeenCalledWith(
       '/api/v1/interview-types',
+      expect.objectContaining({ headers: expect.any(Object) })
+    );
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/v1/questions',
       expect.objectContaining({ headers: expect.any(Object) })
     );
     expect(fetchSpy).toHaveBeenCalledWith(
