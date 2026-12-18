@@ -132,3 +132,10 @@ export interface EvaluationFormData {
   overall_feedback: string;
 }
 
+export interface InterviewType {
+  id: string;
+  slug: string;
+  name: string;
+  display_order: number;
+}
+

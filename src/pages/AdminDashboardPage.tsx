@@ -45,6 +45,27 @@ async function fetchRecentEvaluations(): Promise<AdminPastEvaluation[]> {
   return Array.isArray(data.evaluations) ? data.evaluations : [];
 }
 
+async function fetchInterviewTypes(): Promise<InterviewType[]> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (session?.access_token) {
+    headers['Authorization'] = `Bearer ${session.access_token}`;
+  }
+
+  const res = await fetchApi('/api/v1/interview-types', '/api/v1/interview-types', { headers });
+  if (!res.ok) {
+    throw new Error(`Failed to load interview types: ${res.status}`);
+  }
+
+  const data = (await res.json()) as { interview_types?: InterviewType[] };
+  return Array.isArray(data.interview_types) ? data.interview_types : [];
+}
+
 
 export function AdminDashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -76,12 +97,8 @@ export function AdminDashboardPage() {
     try {
       setIsLoadingRefData(true);
 
-      const [typesRes, criteriaRes, questionsRes, recentEvals] = await Promise.all([
-        supabase
-          .from('interview_types')
-          .select('id, slug, name, display_order, is_active')
-          .eq('is_active', true)
-          .order('display_order'),
+      const [types, criteriaRes, questionsRes, recentEvals] = await Promise.all([
+        fetchInterviewTypes(),
         supabase
           .from('rubric_criteria')
           .select('id, interview_type_id, criterion_key, label, scale_descriptions, display_order, is_active')
@@ -95,9 +112,7 @@ export function AdminDashboardPage() {
         fetchRecentEvaluations(),
       ]);
 
-      if (typesRes.data) {
-        setInterviewTypes(typesRes.data as InterviewType[]);
-      }
+      setInterviewTypes(types);
 
       if (criteriaRes.data) {
         setAllCriteria(criteriaRes.data as RubricCriterion[]);
