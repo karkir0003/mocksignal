@@ -59,10 +59,12 @@ export interface EvaluationsQueryParams {
   token: string;
   limit: number;
   offset: number;
+  interviewerId?: string;
 }
 
 /**
  * Fetches evaluations across candidates for staff dashboards.
+ * When `interviewerId` is provided, scopes results to the interviewer's data
  * Requests `limit + 1` rows so callers can compute `has_more` without a COUNT query.
  */
 export function getInterviewerEvaluations(
@@ -86,6 +88,10 @@ export function getInterviewerEvaluations(
     limit: String(params.limit + 1),
     offset: String(params.offset),
   });
+
+  if (params.interviewerId) {
+    qs.set('interviewer_id', `eq.${params.interviewerId}`);
+  }
 
   return fetchSupabaseJson<StaffEvaluation[]>(
     config,

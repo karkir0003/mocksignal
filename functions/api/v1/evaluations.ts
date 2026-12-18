@@ -168,7 +168,7 @@ evaluationsRoutes.use('*', requireAuth);
 evaluationsRoutes.get('/', async (c) => {
   const { token, profile } = c.get('auth');
 
-  if (profile.role !== 'admin') {
+  if (profile.role !== 'admin' && profile.role !== 'interviewer') {
     return c.json({ error: 'Forbidden' }, 403);
   }
 
@@ -202,7 +202,12 @@ evaluationsRoutes.get('/', async (c) => {
     const res = await wrapTime(
       c,
       'db_evaluations',
-      getInterviewerEvaluations(config, { token, limit, offset }),
+      getInterviewerEvaluations(config, {
+        token,
+        limit,
+        offset,
+        interviewerId: profile.role === 'interviewer' ? profile.id : undefined,
+      }),
       'Interviewer evaluations query'
     );
 
