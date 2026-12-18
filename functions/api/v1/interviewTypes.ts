@@ -33,6 +33,10 @@ interviewTypesRoutes.get('/', async (c) => {
     }
 
     const interview_types = Array.isArray(res.data) ? res.data : [];
+    /**
+     * Set longer cache window since active interview types supported by MockSignal
+     * doesn't change very frequently
+     */
     c.header('Cache-Control', 'private, max-age=300');
     return c.json({ interview_types });
   } catch {
