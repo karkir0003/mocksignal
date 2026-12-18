@@ -66,6 +66,27 @@ async function fetchInterviewTypes(): Promise<InterviewType[]> {
   return Array.isArray(data.interview_types) ? data.interview_types : [];
 }
 
+async function fetchActiveQuestions(): Promise<Question[]> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (session?.access_token) {
+    headers['Authorization'] = `Bearer ${session.access_token}`;
+  }
+
+  const res = await fetchApi('/api/v1/questions', '/api/v1/questions', { headers });
+  if (!res.ok) {
+    throw new Error(`Failed to load questions: ${res.status}`);
+  }
+
+  const data = (await res.json()) as { questions?: Question[] };
+  return Array.isArray(data.questions) ? data.questions : [];
+}
+
 
 export function AdminDashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -97,18 +118,14 @@ export function AdminDashboardPage() {
     try {
       setIsLoadingRefData(true);
 
-      const [types, criteriaRes, questionsRes, recentEvals] = await Promise.all([
+      const [types, criteriaRes, questions, recentEvals] = await Promise.all([
         fetchInterviewTypes(),
         supabase
           .from('rubric_criteria')
           .select('id, interview_type_id, criterion_key, label, scale_descriptions, display_order, is_active')
           .eq('is_active', true)
           .order('display_order'),
-        supabase
-          .from('questions')
-          .select('id, interview_type_id, title, is_active')
-          .eq('is_active', true)
-          .order('title'),
+        fetchActiveQuestions(),
         fetchRecentEvaluations(),
       ]);
 
@@ -118,9 +135,7 @@ export function AdminDashboardPage() {
         setAllCriteria(criteriaRes.data as RubricCriterion[]);
       }
 
-      if (questionsRes.data) {
-        setAllQuestions(questionsRes.data as Question[]);
-      }
+      setAllQuestions(questions);
 
       setPastEvaluations(recentEvals);
     } catch (err: unknown) {

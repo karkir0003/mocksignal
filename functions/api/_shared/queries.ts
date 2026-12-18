@@ -126,3 +126,34 @@ export function getInterviewTypes(
     { token: params.token }
   );
 }
+
+export interface QuestionRow {
+  id: string;
+  interview_type_id: string;
+  title: string;
+}
+
+/**
+ * Fetches active questions ordered alphabetically by title.
+ * Used by the Grade Interview and Question Bank tabs
+ */
+export function getActiveQuestions(
+  config: SupabaseConfig,
+  params: { token: string }
+) {
+  const qs = new URLSearchParams({
+    select: [
+      'id',
+      'interview_type_id',
+      'title',
+    ].join(','),
+    is_active: 'eq.true',
+    order: 'title.asc',
+  });
+
+  return fetchSupabaseJson<QuestionRow[]>(
+    config,
+    `/rest/v1/questions?${qs.toString()}`,
+    { token: params.token }
+  );
+}
