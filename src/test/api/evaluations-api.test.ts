@@ -166,12 +166,12 @@ describe('GET /api/v1/evaluations', () => {
     const missingRes = await apiApp.request('/api/v1/evaluations', {}, testEnv);
     expect(missingRes.status).toBe(401);
 
-    await apiApp.request(
+    const malformedRes = await apiApp.request(
       '/api/v1/evaluations',
       { headers: { Authorization: 'Basic abc123' } },
       testEnv,
     );
-    expect(missingRes.status).toBe(401);
+    expect(malformedRes.status).toBe(401);
 
     const emptyTokenRes = await apiApp.request(
       '/api/v1/evaluations',
@@ -196,14 +196,14 @@ describe('GET /api/v1/evaluations', () => {
     expect(res.headers.get('WWW-Authenticate')).toBe('Bearer');
   });
 
-  it('returns 403 when caller is not an admin', async () => {
-    mockSupabaseResponses({
+  it('returns 403 when caller is a candidate without querying evaluations', async () => {
+    const fetchSpy = mockSupabaseResponses({
       profileResponse: new Response(
         JSON.stringify([
           {
-            id: 'user-1',
-            email: 'interviewer@example.com',
-            role: 'interviewer',
+            id: 'cand-user-1',
+            email: 'candidate@example.com',
+            role: 'candidate',
             created_at: '2026-01-01T00:00:00Z',
           },
         ]),
@@ -218,6 +218,72 @@ describe('GET /api/v1/evaluations', () => {
     );
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: 'Forbidden' });
+    expect(
+      fetchSpy.mock.calls.some((call) => String(call[0]).includes('/rest/v1/evaluations')),
+    ).toBe(false);
+  });
+
+  it('allows interviewer and scopes query to their own profile.id', async () => {
+    const fetchSpy = mockSupabaseResponses({
+      profileResponse: new Response(
+        JSON.stringify([
+          {
+            id: 'interviewer-42',
+            email: 'interviewer@example.com',
+            role: 'interviewer',
+            created_at: '2026-01-01T00:00:00Z',
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    });
+
+    // Include a spoofed query param to confirm it is ignored
+    const res = await apiApp.request(
+      '/api/v1/evaluations?interviewer_id=someone-else',
+      { headers: { Authorization: 'Bearer valid-token' } },
+      testEnv,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+
+    const evaluationsCall = fetchSpy.mock.calls.find((call) =>
+      String(call[0]).includes('/rest/v1/evaluations'),
+    );
+    expect(evaluationsCall).toBeDefined();
+    const queryUrl = decodeURIComponent(String(evaluationsCall?.[0]));
+    expect(queryUrl).toContain('interviewer_id=eq.interviewer-42');
+    expect(queryUrl).not.toContain('someone-else');
+  });
+
+  it('does not filter by interviewer_id for admin', async () => {
+    const fetchSpy = mockSupabaseResponses({
+      profileResponse: new Response(
+        JSON.stringify([
+          {
+            id: 'admin-1',
+            email: 'admin@example.com',
+            role: 'admin',
+            created_at: '2026-01-01T00:00:00Z',
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    });
+
+    const res = await apiApp.request(
+      '/api/v1/evaluations',
+      { headers: { Authorization: 'Bearer valid-token' } },
+      testEnv,
+    );
+    expect(res.status).toBe(200);
+
+    const evaluationsCall = fetchSpy.mock.calls.find((call) =>
+      String(call[0]).includes('/rest/v1/evaluations'),
+    );
+    expect(evaluationsCall).toBeDefined();
+    const queryUrl = decodeURIComponent(String(evaluationsCall?.[0]));
+    expect(queryUrl).not.toContain('interviewer_id=');
   });
 
   it('returns 500 when Supabase env configuration is missing', async () => {
