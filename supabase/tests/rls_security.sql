@@ -389,3 +389,42 @@ BEGIN
 
   RAISE NOTICE 'SUCCESS: All public.submit_evaluation RPC security, validation, idempotency, and atomicity assertions passed!';
 END $$;
+
+-- ==============================================================================
+-- Automated Anon Table Grant Revocation Test (#99)
+-- ==============================================================================
+DO $$
+DECLARE
+  v_table text;
+  v_tables text[] := ARRAY[
+    'profiles',
+    'interview_types',
+    'questions',
+    'candidates',
+    'evaluations',
+    'evaluation_scores'
+  ];
+  v_denied boolean;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('request.jwt.claim.role', 'anon', true);
+  PERFORM set_config('role', 'anon', true);
+
+  FOREACH v_table IN ARRAY v_tables LOOP
+    v_denied := false;
+    BEGIN
+      EXECUTE format('SELECT 1 FROM public.%I LIMIT 1', v_table);
+    EXCEPTION WHEN insufficient_privilege THEN
+      v_denied := true;
+    END;
+
+    IF NOT v_denied THEN
+      RAISE EXCEPTION 'GRANT SECURITY BREACH: anon can still SELECT from public.%!', v_table;
+    END IF;
+  END LOOP;
+
+  -- Confirm public rubric_criteria SELECT remains available for GET /api/v1/rubrics/:id
+  PERFORM 1 FROM public.rubric_criteria LIMIT 1;
+
+  RAISE NOTICE 'SUCCESS: All unused anon table grants are revoked while public rubric_criteria read remains available!';
+END $$;
