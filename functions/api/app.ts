@@ -3,6 +3,7 @@ import { timing } from 'hono/timing';
 import type { WorkerApiEnv } from './_shared/env';
 import { authRoutes } from './v1/auth';
 import { healthRoutes } from './v1/health';
+import { historyRoutes } from './v1/history';
 import { reportsRoutes } from './v1/reports';
 import { scorecardRoutes } from './v1/scorecards';
 import { rubricRoutes } from './v1/rubric';
@@ -25,6 +26,7 @@ export function createApiApp() {
   const v1 = new Hono<{ Bindings: WorkerApiEnv }>();
   v1.route('/health', healthRoutes);
   v1.route('/auth', authRoutes);
+  v1.route('/history', historyRoutes);
   v1.route('/scorecards', scorecardRoutes);
   v1.route('/reports', reportsRoutes);
   v1.route('/rubrics', rubricRoutes);

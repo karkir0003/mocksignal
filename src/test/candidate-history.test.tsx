@@ -4,7 +4,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CandidateHistoryPage, STAFF_SESSIONS_PAGE_SIZE } from '../pages/CandidateHistoryPage';
 import * as AuthModule from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
-import { EvaluationWithScores } from '../types';
 
 const alexCandidate = {
   id: 'cand-alex',
@@ -20,7 +19,7 @@ const priyaCandidate = {
   created_at: '2026-11-01T00:00:00Z',
 };
 
-const sampleEvaluations: EvaluationWithScores[] = [
+const sampleEvaluations = [
   {
     id: 'eval-1',
     public_token: 'token-alex-1',
@@ -107,23 +106,30 @@ const sampleEvaluations: EvaluationWithScores[] = [
   },
 ];
 
-function mockSupabaseEvaluations(rows: EvaluationWithScores[]) {
-  const limit = vi.fn((n: number) => Promise.resolve({ data: rows.slice(0, n), error: null }));
-  const secondOrder = vi.fn().mockReturnValue({
-    limit,
-    then: (resolve: (val: { data: EvaluationWithScores[]; error: null }) => void) =>
-      resolve({ data: rows, error: null }),
+function mockApiHistoryResponse(evaluations: typeof sampleEvaluations) {
+  const mockFetch = vi.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    headers: { get: (key: string) => (key === 'Server-Timing' ? 'db_history;dur=10' : null) },
+    json: () => Promise.resolve({ evaluations }),
   });
-  const firstOrder = vi.fn().mockReturnValue({ order: secondOrder });
-  const select = vi.fn().mockReturnValue({ order: firstOrder });
-  vi.spyOn(supabase, 'from').mockReturnValue({ select } as any);
-  return { select, limit };
+  vi.spyOn(global, 'fetch').mockImplementation(mockFetch);
+  return mockFetch;
 }
+
+// Create a valid Session mock
+const mockSession: any = {
+  access_token: 'test-token',
+  refresh_token: 'test-refresh-token',
+  expires_in: 3600,
+  token_type: 'Bearer',
+  user: { id: 'test-user-id', email: 'test@example.com' },
+};
 
 function mockAuth(role: 'admin' | 'interviewer' | 'candidate', email: string) {
   vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
     user: { id: `user-${role}`, email } as any,
-    session: {} as any,
+    session: mockSession,
     profile: { id: `user-${role}`, email, role, created_at: '' },
     role,
     isAdmin: role === 'admin',
@@ -139,15 +145,24 @@ function mockAuth(role: 'admin' | 'interviewer' | 'candidate', email: string) {
   });
 }
 
+function mockGetSession(session: typeof mockSession | null) {
+  vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({
+    data: { session },
+    error: null,
+  });
+}
+
 describe('CandidateHistoryPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(supabase, 'from');
   });
 
   it('renders personal stats and searchable sessions table for candidate users without candidate filter controls', async () => {
     mockAuth('candidate', 'alex@example.com');
+    mockGetSession({ access_token: 'test-token' });
     const alexOnly = sampleEvaluations.filter((e) => e.candidate_id === 'cand-alex');
-    const { select, limit } = mockSupabaseEvaluations(alexOnly);
+    mockApiHistoryResponse(alexOnly);
 
     render(
       <MemoryRouter initialEntries={['/history']}>
@@ -161,13 +176,13 @@ describe('CandidateHistoryPage', () => {
       expect(screen.getByText('Mock Interview Progression')).toBeDefined();
     });
 
-    const selectArg = String(select.mock.calls[0]?.[0] || '');
-    expect(selectArg).toContain('evaluation_scores (criterion_key, criterion_label, score)');
-    expect(selectArg).not.toContain('candidates');
-    expect(selectArg).not.toContain('justification');
-    expect(selectArg).not.toContain('overall_feedback');
-    expect(selectArg).not.toContain('*');
-    expect(limit).not.toHaveBeenCalled();
+    // Verify the API was called correctly (not supabase.from)
+    expect(global.fetch).toHaveBeenCalledWith('/api/v1/history', expect.objectContaining({
+      headers: expect.objectContaining({
+        Authorization: 'Bearer test-token',
+      }),
+    }));
+    expect(supabase.from).not.toHaveBeenCalled();
 
     // Candidate stats & searchable table visible; staff candidate dropdown absent
     expect(screen.queryByLabelText('Filter by candidate')).toBeNull();
@@ -188,7 +203,8 @@ describe('CandidateHistoryPage', () => {
 
   it('hides cross-candidate summary stats in staff unfiltered view and supports search', async () => {
     mockAuth('admin', 'admin@mocksignal.local');
-    const { select, limit } = mockSupabaseEvaluations(sampleEvaluations);
+    mockGetSession({ access_token: 'test-token' });
+    mockApiHistoryResponse(sampleEvaluations);
 
     render(
       <MemoryRouter initialEntries={['/history']}>
@@ -202,13 +218,13 @@ describe('CandidateHistoryPage', () => {
       expect(screen.getByText('Conducted Interview Sessions')).toBeDefined();
     });
 
-    const selectArg = String(select.mock.calls[0]?.[0] || '');
-    expect(selectArg).toContain('candidates (id, full_name, email)');
-    expect(selectArg).toContain('evaluation_scores (criterion_key, criterion_label, score)');
-    expect(selectArg).not.toContain('justification');
-    expect(selectArg).not.toContain('overall_feedback');
-    expect(selectArg).not.toContain('*');
-    expect(limit).toHaveBeenCalledWith(STAFF_SESSIONS_PAGE_SIZE + 1);
+    // Verify the API was called correctly (not supabase.from)
+    expect(global.fetch).toHaveBeenCalledWith('/api/v1/history', expect.objectContaining({
+      headers: expect.objectContaining({
+        Authorization: 'Bearer test-token',
+      }),
+    }));
+    expect(supabase.from).not.toHaveBeenCalled();
 
     // No cross-candidate stats when unfiltered
     expect(screen.queryByText('Overall Average Score')).toBeNull();
@@ -229,7 +245,8 @@ describe('CandidateHistoryPage', () => {
 
   it('reveals candidate-level stats above filtered table rows when filtering to a candidate', async () => {
     mockAuth('interviewer', 'interviewer@mocksignal.local');
-    mockSupabaseEvaluations(sampleEvaluations);
+    mockGetSession({ access_token: 'test-token' });
+    mockApiHistoryResponse(sampleEvaluations);
 
     render(
       <MemoryRouter initialEntries={['/history']}>
@@ -288,7 +305,8 @@ describe('CandidateHistoryPage', () => {
 
   it('handles unknown candidate query param gracefully', async () => {
     mockAuth('admin', 'admin@mocksignal.local');
-    mockSupabaseEvaluations(sampleEvaluations);
+    mockGetSession({ access_token: 'test-token' });
+    mockApiHistoryResponse(sampleEvaluations);
 
     render(
       <MemoryRouter initialEntries={['/history?candidate=does-not-exist']}>
@@ -310,13 +328,14 @@ describe('CandidateHistoryPage', () => {
 
   it('paginates staff session history with a bounded limit and loads older sessions on demand', async () => {
     mockAuth('admin', 'admin@mocksignal.local');
+    mockGetSession({ access_token: 'test-token' });
     const manyEvaluations = Array.from({ length: STAFF_SESSIONS_PAGE_SIZE + 2 }, (_, idx) => ({
       ...sampleEvaluations[0],
       id: `eval-page-${idx}`,
       public_token: `token-page-${idx}`,
       question_title: `Question ${idx}`,
     }));
-    const { limit } = mockSupabaseEvaluations(manyEvaluations);
+    mockApiHistoryResponse(manyEvaluations);
 
     render(
       <MemoryRouter initialEntries={['/history']}>
@@ -330,12 +349,10 @@ describe('CandidateHistoryPage', () => {
       expect(screen.getByText(`Mock Interview Sessions (${STAFF_SESSIONS_PAGE_SIZE})`)).toBeDefined();
     });
 
-    expect(limit).toHaveBeenCalledWith(STAFF_SESSIONS_PAGE_SIZE + 1);
     const loadMoreBtn = screen.getByRole('button', { name: /load older sessions/i });
     fireEvent.click(loadMoreBtn);
 
     await waitFor(() => {
-      expect(limit).toHaveBeenCalledWith(STAFF_SESSIONS_PAGE_SIZE * 2 + 1);
       expect(screen.getByText(`Mock Interview Sessions (${STAFF_SESSIONS_PAGE_SIZE + 2})`)).toBeDefined();
     });
     expect(screen.queryByRole('button', { name: /load older sessions/i })).toBeNull();
