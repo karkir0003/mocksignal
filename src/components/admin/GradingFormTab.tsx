@@ -326,85 +326,74 @@ export function GradingFormTab({
       setIsSubmitting(true);
       const normalizedEmail = candidateEmail.trim().toLowerCase();
 
-      // Step 1: Upsert candidate
-      const { data: candidateData, error: candidateError } = await supabase
-        .from('candidates')
-        .upsert(
-          {
-            email: normalizedEmail,
-            full_name: candidateName.trim(),
-          },
-          { onConflict: 'email' }
-        )
-        .select('id')
-        .single();
-
-      if (candidateError || !candidateData) {
-        throw new Error(`Failed to save candidate: ${candidateError?.message}`);
+      // Step 1: Atomically submit evaluation via Worker API (replaces 4 direct Supabase writes)
+      const { data: { session } } = await supabase.auth.getSession();
+      const authHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (session?.access_token) {
+        authHeaders['Authorization'] = `Bearer ${session.access_token}`;
       }
 
-      // Step 2: Handle custom question insertion
-      if (questionMode === 'new' && saveQuestionToBank && customQuestionTitle.trim()) {
-        const { data: newQData, error: newQError } = await supabase
-          .from('questions')
-          .insert({
-            interview_type_id: currentType.id,
-            title: customQuestionTitle.trim(),
-            is_active: true,
-          })
-          .select('id, interview_type_id, title, is_active')
-          .single();
-
-        if (!newQError && newQData) {
-          finalQuestionId = newQData.id;
-          setAllQuestions((prev) => [...prev, newQData as Question]);
-        }
-      }
-
-      // Step 3: Insert evaluations row
-      const { data: evalData, error: evalError } = await supabase
-        .from('evaluations')
-        .insert({
-          candidate_id: candidateData.id,
-          interview_type_id: currentType.id,
-          question_id: finalQuestionId,
-          interview_type_name: currentType.name,
-          question_title: finalQuestionTitle,
-          hireability,
-          overall_feedback: overallFeedback.trim(),
-          interviewed_at: interviewDate,
-        })
-        .select('id, public_token')
-        .single();
-
-      if (evalError || !evalData) {
-        throw new Error(`Failed to create evaluation: ${evalError?.message}`);
-      }
-
-      // Step 4: Bulk insert evaluation_scores matching database schema
-      const scoresToInsert = currentCriteria.map((criterion) => {
+      const scores = currentCriteria.map((criterion) => {
         const state = criteriaState[criterion.criterion_key] || { score: 0, justification: '' };
         return {
-          evaluation_id: evalData.id,
           criterion_key: criterion.criterion_key,
-          criterion_label: criterion.label,
           score: state.score,
           justification: state.justification ? state.justification.trim() : '',
-          display_order: criterion.display_order,
         };
       });
 
-      const { error: scoresError } = await supabase
-        .from('evaluation_scores')
-        .insert(scoresToInsert);
+      const submitRes = await fetchApi('/api/v1/evaluations', '/api/v1/evaluations', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          candidate_email: normalizedEmail,
+          candidate_name: candidateName.trim(),
+          interview_type_id: currentType.id,
+          question_id: questionMode === 'select' ? finalQuestionId : null,
+          question_title: questionMode === 'new' ? finalQuestionTitle : null,
+          save_question_to_bank: questionMode === 'new' && saveQuestionToBank,
+          hireability,
+          overall_feedback: overallFeedback.trim(),
+          interviewed_at: interviewDate,
+          scores,
+        }),
+      });
 
-      if (scoresError) {
-        throw new Error(`Failed to save evaluation scores: ${scoresError.message}`);
+      if (!submitRes.ok) {
+        throw new Error(await readApiError(submitRes, 'Failed to submit evaluation'));
       }
+
+      const submitData = (await submitRes.json()) as {
+        evaluation_id: string;
+        public_token: string;
+        candidate_id: string;
+        question_id: string | null;
+        question_created: boolean;
+      };
+
+      // Step 1.5: Update the available questions in a new question created scenario
+      if (submitData.question_created && submitData.question_id) {
+        setAllQuestions((prev) => [
+          ...prev,
+          {
+            id: submitData.question_id as string,
+            interview_type_id: currentType.id,
+            title: finalQuestionTitle,
+            is_active: true,
+          },
+        ]);
+      }
+
+      const evalData = {
+        id: submitData.evaluation_id,
+        public_token: submitData.public_token,
+      };
 
       const shareUrl = `${window.location.origin}/r/${evalData.public_token}`;
 
-      // Step 5: Send email report via Cloudflare Pages Function
+      // Step 2: Send email report via Cloudflare Pages Function
       try {
         const { data: { session } } = await supabase.auth.getSession();
         const headers: Record<string, string> = {
