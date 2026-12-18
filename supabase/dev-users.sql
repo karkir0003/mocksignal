@@ -75,13 +75,14 @@ BEGIN
   -- 6. Pre-seed Sample Evaluations
   -- Evaluation 1: LLD Splitwise
   INSERT INTO public.evaluations (
-    id, public_token, candidate_id, interview_type_id, question_id,
+    id, public_token, candidate_id, interviewer_id, interview_type_id, question_id,
     interview_type_name, question_title, hireability, overall_feedback,
     interviewed_at, created_at
   ) VALUES (
     v_eval_lld_id,
     '00000000-0000-0000-0000-000000000201',
     v_candidate_id,
+    v_interviewer_id,
     v_lld_track_id,
     v_splitwise_q_id,
     'LLD Coding',
@@ -91,18 +92,20 @@ BEGIN
     current_date - interval '4 days',
     now() - interval '4 days'
   ) ON CONFLICT (id) DO UPDATE SET
+    interviewer_id = EXCLUDED.interviewer_id,
     hireability = EXCLUDED.hireability,
     overall_feedback = EXCLUDED.overall_feedback;
 
   -- Evaluation 2: DSA LRU Cache
   INSERT INTO public.evaluations (
-    id, public_token, candidate_id, interview_type_id, question_id,
+    id, public_token, candidate_id, interviewer_id, interview_type_id, question_id,
     interview_type_name, question_title, hireability, overall_feedback,
     interviewed_at, created_at
   ) VALUES (
     v_eval_dsa_id,
     '00000000-0000-0000-0000-000000000202',
     v_candidate_id,
+    v_interviewer_id,
     v_dsa_track_id,
     v_lru_q_id,
     'DSA / LeetCode',
@@ -112,11 +115,12 @@ BEGIN
     current_date - interval '10 days',
     now() - interval '10 days'
   ) ON CONFLICT (id) DO UPDATE SET
+    interviewer_id = EXCLUDED.interviewer_id,
     hireability = EXCLUDED.hireability,
     overall_feedback = EXCLUDED.overall_feedback;
 
   -- 7. Pre-seed Rubric Scores for LLD Evaluation
-INSERT INTO public.evaluation_scores (
+  INSERT INTO public.evaluation_scores (
     evaluation_id, criterion_key, criterion_label, score, justification, display_order
   )
   SELECT 
@@ -156,7 +160,8 @@ INSERT INTO public.evaluation_scores (
     'Near-flawless algorithmic implementation and complexity analysis.',
     rc.display_order
   FROM public.rubric_criteria rc
-  WHERE rc.interview_type_id = v_dsa_track_id;
+  WHERE rc.interview_type_id = v_dsa_track_id
+    AND rc.is_active = true;
 
   RAISE NOTICE 'SUCCESS: Seeded synthetic dev users and rich sample feedback for Alex Rivera.';
 END $$;
