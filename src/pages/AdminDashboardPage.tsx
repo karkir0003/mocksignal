@@ -14,6 +14,37 @@ import { Loader2, ClipboardCheck, BookOpen, Sliders } from 'lucide-react';
 import { GradingFormTab } from '../components/admin/GradingFormTab';
 import { QuestionBankTab } from '../components/admin/QuestionBankTab';
 import { RubricStudioTab } from '../components/admin/RubricStudioTab';
+import { fetchApi } from '../lib/apiClient';
+
+const RECENT_EVALUATIONS_LIMIT = 30;
+
+async function fetchRecentEvaluations(): Promise<AdminPastEvaluation[]> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (session?.access_token) {
+    headers['Authorization'] = `Bearer ${session.access_token}`;
+  }
+
+  const endpoint = `/api/v1/evaluations?limit=${RECENT_EVALUATIONS_LIMIT}&offset=0`;
+  const res = await fetchApi(endpoint, endpoint, { headers });
+
+  if (!res.ok) {
+    if (res.status === 403) {
+      // `/api/v1/evaluations` is admin-only until Phase 4 adds `interviewer_id` scoping.
+      return [];
+    }
+    throw new Error(`Failed to load recent evaluations: ${res.status}`);
+  }
+
+  const data = (await res.json()) as { evaluations?: AdminPastEvaluation[] };
+  return Array.isArray(data.evaluations) ? data.evaluations : [];
+}
+
 
 export function AdminDashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -45,7 +76,7 @@ export function AdminDashboardPage() {
     try {
       setIsLoadingRefData(true);
 
-      const [typesRes, criteriaRes, questionsRes, evalsRes] = await Promise.all([
+      const [typesRes, criteriaRes, questionsRes, recentEvals] = await Promise.all([
         supabase
           .from('interview_types')
           .select('id, slug, name, display_order, is_active')
@@ -61,20 +92,7 @@ export function AdminDashboardPage() {
           .select('id, interview_type_id, title, is_active')
           .eq('is_active', true)
           .order('title'),
-        supabase
-          .from('evaluations')
-          .select(`
-            id,
-            public_token,
-            interview_type_name,
-            question_title,
-            hireability,
-            interviewed_at,
-            candidates (full_name, email)
-          `)
-          .order('interviewed_at', { ascending: false })
-          .order('created_at', { ascending: false })
-          .limit(30),
+        fetchRecentEvaluations(),
       ]);
 
       if (typesRes.data) {
@@ -89,9 +107,7 @@ export function AdminDashboardPage() {
         setAllQuestions(questionsRes.data as Question[]);
       }
 
-      if (evalsRes.data) {
-        setPastEvaluations(evalsRes.data as unknown as AdminPastEvaluation[]);
-      }
+      setPastEvaluations(recentEvals);
     } catch (err: unknown) {
       const e = err as Error;
       console.error('Failed to load admin reference data:', e);
