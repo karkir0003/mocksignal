@@ -23,7 +23,7 @@ export function CandidateHistoryPage() {
   const [evaluations, setEvaluations] = useState<HistoryEvaluation[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
-  const [staffLimit, setStaffLimit] = useState<number>(STAFF_SESSIONS_PAGE_SIZE);
+  const [staffOffset, setStaffOffset] = useState<number>(0);
   const [hasMoreSessions, setHasMoreSessions] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -37,24 +37,37 @@ export function CandidateHistoryPage() {
       : 'My Mock Interviews — MockSignal';
   }, [canGrade]);
 
+  // Reset pagination when the signed-in user or role view changes
   useEffect(() => {
-    const fetchEvaluations = async () => {
-      if (!user?.email) {
-        setIsLoading(false);
-        return;
-      }
+    hasLoadedOnceRef.current = false;
+    setStaffOffset(0);
+    setEvaluations([]);
+    setHasMoreSessions(false);
+    setError(null);
+  }, [user?.email, canGrade]);
 
+  useEffect(() => {
+    if (!user?.email) {
+      setIsLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const fetchEvaluations = async () => {
       try {
-        if (!hasLoadedOnceRef.current) {
+        if (!hasLoadedOnceRef.current || !canGrade || staffOffset === 0) {
           setIsLoading(true);
         } else {
           setIsLoadingMore(true);
         }
         setError(null);
 
-        // Fetch via the Worker API endpoint
-        const resGetSession = await supabase.auth.getSession();
-        const session = resGetSession.data.session;
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (controller.signal.aborted) return;
+
         const headers: Record<string, string> = {
           'Content-Type': 'application/json',
         };
@@ -62,13 +75,17 @@ export function CandidateHistoryPage() {
           headers['Authorization'] = `Bearer ${session.access_token}`;
         }
 
-        const res = await fetchApi('/api/v1/history', '/api/v1/history', {
+        const endpoint = canGrade
+          ? `/api/v1/evaluations?limit=${STAFF_SESSIONS_PAGE_SIZE}&offset=${staffOffset}`
+          : '/api/v1/history';
+
+        const res = await fetchApi(endpoint, endpoint, {
           headers,
+          signal: controller.signal,
         });
 
         if (!res.ok) {
           if (res.status === 401) {
-            // Token expired or invalid - sign out and reset
             await supabase.auth.signOut({ scope: 'local' });
             setIsLoading(false);
             return;
@@ -76,29 +93,47 @@ export function CandidateHistoryPage() {
           throw new Error(`Failed to load evaluations: ${res.status}`);
         }
 
-        const data = (await res.json()) as { evaluations?: HistoryEvaluation[] };
+        const data = (await res.json()) as {
+          evaluations?: HistoryEvaluation[];
+          has_more?: boolean;
+        };
         const rows = Array.isArray(data.evaluations) ? data.evaluations : [];
 
         if (canGrade) {
-          setHasMoreSessions(rows.length > staffLimit);
-          setEvaluations(rows.slice(0, staffLimit));
+          setHasMoreSessions(Boolean(data.has_more));
+          setEvaluations((prev) => {
+            if (staffOffset === 0) return rows;
+            const seen = new Set(prev.map((ev) => ev.id));
+            return [...prev, ...rows.filter((ev) => !seen.has(ev.id))];
+          });
         } else {
           setHasMoreSessions(false);
           setEvaluations(rows);
         }
         hasLoadedOnceRef.current = true;
       } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         const e = err as Error;
         console.error('Failed to load evaluations:', e);
         setError(e.message || 'Unable to retrieve evaluations');
       } finally {
-        setIsLoading(false);
-        setIsLoadingMore(false);
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+          setIsLoadingMore(false);
+        }
       }
     };
 
     fetchEvaluations();
-  }, [user, canGrade, staffLimit]);
+
+    /**
+     * Whenever canGrade, user.email, staffOffset change, then the 
+     * controller aborts so a stale request for getting evalautions due to an old profile
+     * in the AuthContext being the truth is mitigated in favor of the latest auth profile 
+     * being the source of truth for the "currently logged in user"
+     */
+    return () => controller.abort();
+  }, [user?.email, canGrade, staffOffset]);
 
   const candidateOptions = useMemo(
     () => (canGrade ? extractUniqueCandidates(evaluations) : []),
@@ -277,7 +312,7 @@ export function CandidateHistoryPage() {
                   <button
                     type="button"
                     disabled={isLoadingMore}
-                    onClick={() => setStaffLimit((prev) => prev + STAFF_SESSIONS_PAGE_SIZE)}
+                    onClick={() => setStaffOffset((prev) => prev + STAFF_SESSIONS_PAGE_SIZE)}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition shadow-sm disabled:opacity-50"
                   >
                     {isLoadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />}

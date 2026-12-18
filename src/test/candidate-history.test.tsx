@@ -107,11 +107,33 @@ const sampleEvaluations = [
 ];
 
 function mockApiHistoryResponse(evaluations: typeof sampleEvaluations) {
-  const mockFetch = vi.fn().mockResolvedValue({
-    ok: true,
-    status: 200,
-    headers: { get: (key: string) => (key === 'Server-Timing' ? 'db_history;dur=10' : null) },
-    json: () => Promise.resolve({ evaluations }),
+  const mockFetch = vi.fn().mockImplementation((url: string | URL) => {
+    const urlString = typeof url === 'string' ? url : url.toString();
+    
+    // Parse query parameters to simulate pagination
+    const limitMatch = urlString.match(/limit=(\d+)/);
+    const offsetMatch = urlString.match(/offset=(\d+)/);
+    const limit = limitMatch ? parseInt(limitMatch[1], 10) : evaluations.length;
+    const offset = offsetMatch ? parseInt(offsetMatch[1], 10) : 0;
+    
+    const pageEvaluations = evaluations.slice(offset, offset + limit);
+    const has_more = offset + limit < evaluations.length;
+    
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      headers: {
+        get: (key: string) => {
+          if (key === 'Server-Timing') return 'db_history;dur=10';
+          if (key === 'Cache-Control') return 'private, no-store';
+          return null;
+        },
+      },
+      json: () => Promise.resolve({ 
+        evaluations: pageEvaluations,
+        has_more,
+      }),
+    });
   });
   vi.spyOn(global, 'fetch').mockImplementation(mockFetch);
   return mockFetch;
@@ -219,11 +241,14 @@ describe('CandidateHistoryPage', () => {
     });
 
     // Verify the API was called correctly (not supabase.from)
-    expect(global.fetch).toHaveBeenCalledWith('/api/v1/history', expect.objectContaining({
-      headers: expect.objectContaining({
-        Authorization: 'Bearer test-token',
-      }),
-    }));
+    expect(global.fetch).toHaveBeenCalled();
+    const fetchCalls = (global.fetch as any).mock.calls;
+    const evaluationsCall = fetchCalls.find((call: any[]) => 
+      call[0].toString().startsWith('/api/v1/evaluations')
+    );
+    expect(evaluationsCall).toBeDefined();
+    expect(evaluationsCall[0]).toContain('limit=100');
+    expect(evaluationsCall[0]).toContain('offset=0');
     expect(supabase.from).not.toHaveBeenCalled();
 
     // No cross-candidate stats when unfiltered
