@@ -93,3 +93,36 @@ export function getInterviewerEvaluations(
     { token: params.token }
   );
 }
+
+export interface InterviewTypeRow {
+  id: string;
+  slug: string;
+  name: string;
+  display_order: number;
+}
+
+/**
+ * Fetches active interview types supported by MockSignal, ordered by display_order.
+ * Currently used by the Grade Interview and Question Bank tabs (admin/interviewer only).
+ */
+export function getInterviewTypes(
+  config: SupabaseConfig,
+  params: { token: string }
+) {
+  const qs = new URLSearchParams({
+    select: [
+      'id',
+      'slug',
+      'name',
+      'display_order',
+    ].join(','),
+    is_active: 'eq.true',
+    order: 'display_order.asc',
+  });
+
+  return fetchSupabaseJson<InterviewTypeRow[]>(
+    config,
+    `/rest/v1/interview_types?${qs.toString()}`,
+    { token: params.token }
+  );
+}

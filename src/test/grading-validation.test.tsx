@@ -7,7 +7,7 @@ import * as AuthModule from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 
 const mockInterviewTypes = [
-  { id: 'type-1', slug: 'dsa', name: 'DSA / LeetCode', display_order: 1, is_active: true },
+  { id: 'type-1', slug: 'dsa', name: 'DSA / LeetCode', display_order: 1 },
 ];
 
 const mockCriteria = [
@@ -56,6 +56,15 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
+        if (url.includes('/api/v1/interview-types')) {
+          return new Response(
+            JSON.stringify({ interview_types: mockInterviewTypes }),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }
+          );
+        }
         if (url.includes('/api/v1/rubrics/type-1')) {
           return new Response(
             JSON.stringify({ interview_type_id: 'type-1', criteria: mockCriteria }),
@@ -96,15 +105,6 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
     });
 
     vi.spyOn(supabase, 'from').mockImplementation((table: string) => {
-      if (table === 'interview_types') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({ data: mockInterviewTypes, error: null }),
-            }),
-          }),
-        } as any;
-      }
       if (table === 'rubric_criteria') {
         return {
           select: vi.fn().mockReturnValue({
@@ -316,15 +316,6 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
     const otherSelectSpies: Array<ReturnType<typeof vi.fn>> = [];
 
     vi.spyOn(supabase, 'from').mockImplementation((table: string) => {
-      if (table === 'interview_types') {
-        const select = vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({ data: mockInterviewTypes, error: null }),
-          }),
-        });
-        otherSelectSpies.push(select);
-        return { select } as any;
-      }
       if (table === 'rubric_criteria') {
         const select = vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
@@ -348,6 +339,12 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
+      if (url === '/api/v1/interview-types') {
+        return new Response(
+          JSON.stringify({ interview_types: mockInterviewTypes }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
       if (url.startsWith('/api/v1/evaluations')) {
         return new Response(
           JSON.stringify({ evaluations: [mockEval], has_more: false }),
@@ -375,6 +372,10 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
       expect(screen.queryByText('Loading interview rubrics and questions...')).toBeNull();
     });
 
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/v1/interview-types',
+      expect.objectContaining({ headers: expect.any(Object) })
+    );
     expect(fetchSpy).toHaveBeenCalledWith(
       '/api/v1/evaluations?limit=30&offset=0',
       expect.objectContaining({ headers: expect.any(Object) })
