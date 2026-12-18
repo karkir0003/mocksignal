@@ -57,6 +57,7 @@ function mockSupabaseResponses(options: {
   userResponse?: Response | Error;
   profileResponse?: Response | Error;
   evaluationsResponse?: Response | Error;
+  submitRpcResponse?: Response | Error;
 }) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -124,6 +125,30 @@ function mockSupabaseResponses(options: {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       });
+    }
+
+    if (url.includes('/rest/v1/rpc/submit_evaluation')) {
+      if (options.submitRpcResponse instanceof Error) {
+        throw options.submitRpcResponse;
+      }
+      if (options.submitRpcResponse) {
+        const cloned = options.submitRpcResponse.clone();
+        const data = await cloned.json();
+        return new Response(JSON.stringify(data), {
+          status: options.submitRpcResponse.status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          evaluation_id: 'eval-new-1',
+          public_token: 'tok-new-1',
+          candidate_id: 'cand-new-1',
+          question_id: 'q-new-1',
+          question_created: true,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
     }
 
     throw new Error(`Unexpected fetch URL: ${url}`);
@@ -466,5 +491,244 @@ describe('GET /api/v1/evaluations', () => {
     const queryUrl = decodeURIComponent(String(evaluationsCall?.[0]));
     expect(queryUrl).toContain('limit=51');
     expect(queryUrl).toContain('offset=50');
+  });
+});
+
+describe('POST /api/v1/evaluations', () => {
+  const validPayload = {
+    candidate_email: '  Alex.Rivera@Example.COM ',
+    candidate_name: '  Alex Rivera  ',
+    interview_type_id: '11111111-1111-4111-8111-111111111111',
+    question_id: null,
+    question_title: '  Rate Limiter  ',
+    save_question_to_bank: true,
+    hireability: 'Hire',
+    overall_feedback: '  Strong fundamentals and clear communication.  ',
+    interviewed_at: '2026-12-18',
+    scores: [
+      { criterion_key: 'optimality', score: 4, justification: '  Good approach  ' },
+      { criterion_key: 'communication', score: 5 },
+    ],
+  };
+
+  function postJson(body: unknown, token = 'valid-token', env: WorkerApiEnv = testEnv) {
+    return apiApp.request(
+      '/api/v1/evaluations',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: typeof body === 'string' ? body : JSON.stringify(body),
+      },
+      env,
+    );
+  }
+
+  function profileWithRole(role: 'admin' | 'interviewer' | 'candidate') {
+    return new Response(
+      JSON.stringify([
+        {
+          id: 'user-1',
+          email: `${role}@example.com`,
+          role,
+          created_at: '2026-01-01T00:00:00Z',
+        },
+      ]),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('returns 401 when Authorization header is missing', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const res = await apiApp.request(
+      '/api/v1/evaluations',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(validPayload),
+      },
+      testEnv,
+    );
+    expect(res.status).toBe(401);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('returns 403 for candidate without invoking submit_evaluation RPC', async () => {
+    const fetchSpy = mockSupabaseResponses({
+      profileResponse: profileWithRole('candidate'),
+    });
+
+    const res = await postJson(validPayload);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'Forbidden' });
+    expect(
+      fetchSpy.mock.calls.some((call) => String(call[0]).includes('/rpc/submit_evaluation')),
+    ).toBe(false);
+  });
+
+  it('returns 201 for admin and forwards normalized payload to submit_evaluation RPC', async () => {
+    const fetchSpy = mockSupabaseResponses({
+      profileResponse: profileWithRole('admin'),
+    });
+
+    const res = await postJson(validPayload);
+    expect(res.status).toBe(201);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(res.headers.get('Server-Timing') ?? '').toContain('db_submit_evaluation;dur=');
+    expect(await res.json()).toEqual({
+      evaluation_id: 'eval-new-1',
+      public_token: 'tok-new-1',
+      candidate_id: 'cand-new-1',
+      question_id: 'q-new-1',
+      question_created: true,
+    });
+
+    const rpcCall = fetchSpy.mock.calls.find((call) =>
+      String(call[0]).includes('/rest/v1/rpc/submit_evaluation'),
+    );
+    expect(rpcCall).toBeDefined();
+    const sentInit = rpcCall?.[1] as RequestInit;
+    expect(sentInit.method).toBe('POST');
+    expect(JSON.parse(String(sentInit.body))).toEqual({
+      p_candidate_email: 'alex.rivera@example.com',
+      p_candidate_name: 'Alex Rivera',
+      p_interview_type_id: '11111111-1111-4111-8111-111111111111',
+      p_question_id: null,
+      p_question_title: 'Rate Limiter',
+      p_save_question_to_bank: true,
+      p_hireability: 'Hire',
+      p_overall_feedback: 'Strong fundamentals and clear communication.',
+      p_interviewed_at: '2026-12-18',
+      p_scores: [
+        { criterion_key: 'optimality', score: 4, justification: 'Good approach' },
+        { criterion_key: 'communication', score: 5, justification: '' },
+      ],
+    });
+  });
+
+  it('allows interviewer role to submit evaluations with an existing question_id', async () => {
+    mockSupabaseResponses({
+      profileResponse: profileWithRole('interviewer'),
+    });
+
+    const res = await postJson({
+      ...validPayload,
+      question_id: '22222222-2222-4222-8222-222222222222',
+      question_title: null,
+      save_question_to_bank: false,
+    });
+    expect(res.status).toBe(201);
+  });
+
+  it('returns 403 when interviewer submits a custom question (question_id is null)', async () => {
+    const fetchSpy = mockSupabaseResponses({
+      profileResponse: profileWithRole('interviewer'),
+    });
+
+    const res = await postJson({
+      ...validPayload,
+      question_id: null,
+      question_title: 'Custom Prompt',
+      save_question_to_bank: false,
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      error: 'Only admins can submit evaluations with a custom question',
+    });
+    expect(
+      fetchSpy.mock.calls.some((call) => String(call[0]).includes('/rpc/submit_evaluation')),
+    ).toBe(false);
+  });
+
+  it('returns 400 on invalid JSON body', async () => {
+    mockSupabaseResponses({
+      profileResponse: profileWithRole('admin'),
+    });
+
+    const res = await postJson('{not valid json');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Invalid JSON body' });
+  });
+
+  it('returns 400 on invalid request payloads without calling RPC', async () => {
+    const fetchSpy = mockSupabaseResponses({
+      profileResponse: profileWithRole('admin'),
+    });
+
+    const invalidCases = [
+      { ...validPayload, candidate_email: 'not-an-email' },
+      { ...validPayload, interview_type_id: 'not-a-uuid' },
+      { ...validPayload, question_id: null, question_title: '   ' },
+      { ...validPayload, hireability: 'Maybe' },
+      { ...validPayload, interviewed_at: '12/18/2026' },
+      { ...validPayload, scores: [] },
+      { ...validPayload, scores: [{ criterion_key: 'a', score: 3.5 }] },
+      {
+        ...validPayload,
+        scores: [
+          { criterion_key: 'a', score: 3 },
+          { criterion_key: 'a', score: 4 },
+        ],
+      },
+    ];
+
+    for (const badBody of invalidCases) {
+      const res = await postJson(badBody);
+      expect(res.status).toBe(400);
+    }
+
+    expect(
+      fetchSpy.mock.calls.some((call) => String(call[0]).includes('/rpc/submit_evaluation')),
+    ).toBe(false);
+  });
+
+  it('maps upstream RPC errors cleanly without leaking SQL details', async () => {
+    mockSupabaseResponses({
+      profileResponse: profileWithRole('admin'),
+      submitRpcResponse: new Response(JSON.stringify({ message: 'internal sql error' }), {
+        status: 400,
+      }),
+    });
+    expect((await postJson(validPayload)).status).toBe(400);
+
+    vi.restoreAllMocks();
+    mockSupabaseResponses({
+      profileResponse: profileWithRole('admin'),
+      submitRpcResponse: new Response(JSON.stringify({ message: 'forbidden' }), {
+        status: 403,
+      }),
+    });
+    expect((await postJson(validPayload)).status).toBe(403);
+
+    vi.restoreAllMocks();
+    mockSupabaseResponses({
+      profileResponse: profileWithRole('admin'),
+      submitRpcResponse: new Response(JSON.stringify({ message: 'boom' }), {
+        status: 500,
+      }),
+    });
+    expect((await postJson(validPayload)).status).toBe(502);
+
+    vi.restoreAllMocks();
+    mockSupabaseResponses({
+      profileResponse: profileWithRole('admin'),
+      submitRpcResponse: new Response(JSON.stringify({ unexpected: true }), {
+        status: 200,
+      }),
+    });
+    expect((await postJson(validPayload)).status).toBe(502);
+
+    vi.restoreAllMocks();
+    mockSupabaseResponses({
+      profileResponse: profileWithRole('admin'),
+      submitRpcResponse: new Error('network failure'),
+    });
+    expect((await postJson(validPayload)).status).toBe(500);
   });
 });
