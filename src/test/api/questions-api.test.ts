@@ -178,6 +178,35 @@ describe('questions API', () => {
       expect(res.status).toBe(500);
       expect(await res.json()).toEqual({ error: 'Failed to load questions' });
     });
+
+    it('logs a structured api_error (route pattern, no query string) when the query throws', async () => {
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      stubAuthFetch('admin');
+      mockedGetActiveQuestions.mockRejectedValue(new Error('network error'));
+
+      const auth = await jwks.signBearerToken({ email: 'admin@mocksignal.dev' });
+
+      const res = await apiApp.request(
+        '/api/v1/questions?track=secret-search',
+        { headers: { Authorization: auth } },
+        mockEnv
+      );
+
+      expect(res.status).toBe(500);
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'api_error',
+          scope: 'questions.list',
+          method: 'GET',
+          route: '/api/v1/questions',
+          error: expect.objectContaining({ name: 'Error', message: 'network error' }),
+        })
+      );
+      const logged = JSON.stringify(consoleErrorSpy.mock.calls);
+      expect(logged).not.toContain('secret-search');
+      expect(logged).not.toContain('Bearer');
+      consoleErrorSpy.mockRestore();
+    });
   });
 
   describe('POST /api/v1/questions', () => {

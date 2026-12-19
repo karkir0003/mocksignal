@@ -12,6 +12,7 @@ import {
   type UpdateQuestionInput,
 } from '../_shared/queries';
 import { isValidUuid } from '../_shared/validation';
+import { logError } from '../_shared/log';
 
 export const questionsRoutes = new Hono<WorkerHonoEnv>();
 
@@ -106,7 +107,8 @@ questionsRoutes.get('/', async (c) => {
     const questions = Array.isArray(res.data) ? res.data : [];
     c.header('Cache-Control', 'private, no-store');
     return c.json({ questions });
-  } catch {
+  } catch (err) {
+    logError('questions.list', err, c);
     return c.json({ error: 'Failed to load questions' }, 500);
   }
 });
@@ -194,7 +196,8 @@ questionsRoutes.post('/', async (c) => {
 
     c.header('Cache-Control', 'private, no-store');
     return c.json({ question: row }, 201);
-  } catch {
+  } catch (err) {
+    logError('questions.create', err, c);
     return c.json({ error: 'Failed to create question' }, 500);
   }
 });
@@ -252,7 +255,8 @@ questionsRoutes.patch('/:id', async (c) => {
 
     c.header('Cache-Control', 'private, no-store');
     return c.json({ question: row });
-  } catch {
+  } catch (err) {
+    logError('questions.update', err, c);
     return c.json({ error: 'Failed to update question' }, 500);
   }
 });
@@ -294,7 +298,8 @@ questionsRoutes.delete('/:id', async (c) => {
 
     c.header('Cache-Control', 'private, no-store');
     return c.json({ id: row.id, deleted: true });
-  } catch {
+  } catch (err) {
+    logError('questions.delete', err, c);
     return c.json({ error: 'Failed to delete question' }, 500);
   }
 });

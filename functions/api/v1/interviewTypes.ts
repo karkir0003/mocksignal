@@ -3,6 +3,7 @@ import { wrapTime } from 'hono/timing';
 import { requireAuth, type WorkerHonoEnv } from '../_shared/auth';
 import { getSupabaseConfig } from '../_shared/env';
 import { getInterviewTypes } from '../_shared/queries';
+import { logError } from '../_shared/log';
 
 export const interviewTypesRoutes = new Hono<WorkerHonoEnv>();
 
@@ -39,7 +40,8 @@ interviewTypesRoutes.get('/', async (c) => {
      */
     c.header('Cache-Control', 'private, max-age=300');
     return c.json({ interview_types });
-  } catch {
+  } catch (err) {
+    logError('interview_types.list', err, c);
     return c.json({ error: 'Failed to load interview types' }, 500);
   }
 });

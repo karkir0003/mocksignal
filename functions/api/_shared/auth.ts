@@ -3,6 +3,8 @@ import { createMiddleware } from 'hono/factory';
 import { wrapTime } from 'hono/timing';
 import type { Profile, UserRole } from '../../../src/types';
 import { getSupabaseConfig, type WorkerApiEnv } from './env';
+import { logError } from './log';
+import { fetchSupabaseJson } from './supabase';
 
 export interface UserCapabilities {
   canGrade: boolean;
@@ -149,14 +151,10 @@ export async function verifyBearerAuth(
       };
     }
 
-    const profileRes = await fetch(
-      `${config.supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(identity.sub)}&select=id,email,role,created_at`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          apikey: config.supabaseAnonKey,
-        },
-      }
+    const profileRes = await fetchSupabaseJson<Profile[]>(
+      config,
+      `/rest/v1/profiles?id=eq.${encodeURIComponent(identity.sub)}&select=id,email,role,created_at`,
+      { token }
     );
 
     if (!profileRes.ok) {
@@ -167,7 +165,7 @@ export async function verifyBearerAuth(
       };
     }
 
-    const profiles = (await profileRes.json()) as Profile[];
+    const profiles = profileRes.data;
     if (!Array.isArray(profiles) || profiles.length === 0) {
       return {
         ok: false,
@@ -197,7 +195,8 @@ export async function verifyBearerAuth(
         capabilities: computeCapabilities(profile.role),
       },
     };
-  } catch {
+  } catch (err) {
+    logError('auth.verify', err);
     return {
       ok: false,
       status: 500,

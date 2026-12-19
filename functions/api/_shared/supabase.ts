@@ -1,9 +1,34 @@
 import type { SupabaseEnvConfig } from './env';
+import { stripQuery, truncate } from './log';
+
+export interface SupabaseUpstreamError {
+  code: string | null;
+  message: string | null;
+}
 
 export interface SupabaseFetchResult<T> {
   ok: boolean;
   status: number;
   data: T | null;
+  /** PostgREST error details (`code`, truncated `message`) when `ok` is false. */
+  error?: SupabaseUpstreamError;
+}
+
+/**
+ * Reads a PostgREST error body (`{ code, message, details, hint }`) without trusting its shape.
+ * Only `code` and a truncated `message` are kept; `details`/`hint` can echo row values.
+ */
+async function readUpstreamError(res: Response): Promise<SupabaseUpstreamError> {
+  try {
+    const text = await res.text();
+    const parsed = JSON.parse(text) as { code?: unknown; message?: unknown };
+    return {
+      code: typeof parsed?.code === 'string' ? parsed.code : null,
+      message: typeof parsed?.message === 'string' ? truncate(parsed.message) : null,
+    };
+  } catch {
+    return { code: null, message: null };
+  }
 }
 
 /**
@@ -40,10 +65,22 @@ export async function fetchSupabaseJson<T>(
   });
 
   if (!res.ok) {
+    const error = await readUpstreamError(res);
+    // 4xx are often expected (e.g. 409 unique conflicts mapped to client errors); 5xx are not.
+    const log = res.status >= 500 ? console.error : console.warn;
+    log({
+      event: 'supabase_error',
+      method,
+      path: stripQuery(path),
+      status: res.status,
+      code: error.code,
+      message: error.message,
+    });
     return {
       ok: false,
       status: res.status,
       data: null,
+      error,
     };
   }
 

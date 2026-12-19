@@ -384,4 +384,93 @@ describe('POST /api/v1/reports', () => {
     const body = await res.json();
     expect(body).toEqual({ error: 'Failed to dispatch feedback email' });
   });
+
+  it('logs Resend status and error name/message without recipient or raw body', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockReportDependencies({
+      role: 'admin',
+      resendResponse: new Response(
+        JSON.stringify({ statusCode: 422, name: 'validation_error', message: 'Invalid `from` field' }),
+        { status: 422, headers: { 'Content-Type': 'application/json' } }
+      ),
+    });
+    const auth = await jwks.signBearerToken({ email: 'admin@example.com' });
+
+    const res = await apiApp.request(
+      '/api/v1/reports',
+      {
+        method: 'POST',
+        headers: { Authorization: auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ evaluationId: VALID_EVAL_ID }),
+      },
+      { ...baseEnv, RESEND_API_KEY: 're_test_key' }
+    );
+
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'Failed to dispatch feedback email' });
+    expect(consoleErrorSpy).toHaveBeenCalledWith({
+      event: 'resend_error',
+      status: 422,
+      name: 'validation_error',
+      message: 'Invalid `from` field',
+    });
+    const logged = JSON.stringify(consoleErrorSpy.mock.calls);
+    expect(logged).not.toContain('@');
+    expect(logged).not.toContain('re_test_key');
+  });
+
+  it('does not log a non-JSON Resend body', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockReportDependencies({
+      role: 'admin',
+      resendResponse: new Response('Internal Resend token abc leaked', { status: 500 }),
+    });
+    const auth = await jwks.signBearerToken({ email: 'admin@example.com' });
+
+    await apiApp.request(
+      '/api/v1/reports',
+      {
+        method: 'POST',
+        headers: { Authorization: auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ evaluationId: VALID_EVAL_ID }),
+      },
+      { ...baseEnv, RESEND_API_KEY: 're_test_key' }
+    );
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith({
+      event: 'resend_error',
+      status: 500,
+      name: null,
+      message: null,
+    });
+    expect(JSON.stringify(consoleErrorSpy.mock.calls)).not.toContain('abc leaked');
+  });
+
+  it('logs a structured api_error when report processing throws', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockReportDependencies({ role: 'admin', evalResponse: new Error('socket hang up') });
+    const auth = await jwks.signBearerToken({ email: 'admin@example.com' });
+
+    const res = await apiApp.request(
+      '/api/v1/reports',
+      {
+        method: 'POST',
+        headers: { Authorization: auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ evaluationId: VALID_EVAL_ID }),
+      },
+      baseEnv
+    );
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Failed to process feedback report request' });
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'api_error',
+        scope: 'reports.send',
+        method: 'POST',
+        route: '/api/v1/reports',
+        error: expect.objectContaining({ message: 'socket hang up' }),
+      })
+    );
+  });
 });
