@@ -9,6 +9,7 @@ import {
   type SubmitEvaluationScoreInput,
 } from '../_shared/queries';
 import { isValidUuid } from '../_shared/validation';
+import { logError } from '../_shared/log';
 
 export const evaluationsRoutes = new Hono<WorkerHonoEnv>();
 
@@ -221,7 +222,8 @@ evaluationsRoutes.get('/', async (c) => {
 
     c.header('Cache-Control', 'private, no-store');
     return c.json({ evaluations, has_more });
-  } catch {
+  } catch (err) {
+    logError('evaluations.list', err, c);
     return c.json({ error: 'Failed to load evaluations' }, 500);
   }
 });
@@ -289,7 +291,8 @@ evaluationsRoutes.post('/', async (c) => {
 
     c.header('Cache-Control', 'private, no-store');
     return c.json(res.data, 201);
-  } catch {
+  } catch (err) {
+    logError('evaluations.submit', err, c);
     return c.json({ error: 'Failed to submit evaluation' }, 500);
   }
 });

@@ -3,6 +3,7 @@ import { wrapTime } from 'hono/timing';
 import { requireAuth, type WorkerHonoEnv } from '../_shared/auth';
 import { getSupabaseConfig } from '../_shared/env';
 import { getCandidateHistory } from '../_shared/queries';
+import { logError } from '../_shared/log';
 
 export const historyRoutes = new Hono<WorkerHonoEnv>();
 
@@ -43,7 +44,8 @@ historyRoutes.get('/', async (c) => {
     const evaluations = Array.isArray(res.data) ? res.data : [];
     c.header('Cache-Control', 'private, no-store');
     return c.json({ evaluations });
-  } catch {
+  } catch (err) {
+    logError('history.list', err, c);
     return c.json({ error: 'Failed to load interview history' }, 500);
   }
 });

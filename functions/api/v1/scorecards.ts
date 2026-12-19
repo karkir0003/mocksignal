@@ -4,6 +4,7 @@ import type { PublicScorecard } from '../../../src/types';
 import { getSupabaseConfig, type WorkerApiEnv } from '../_shared/env';
 import { fetchSupabaseJson } from '../_shared/supabase';
 import { isValidUuid } from '../_shared/validation';
+import { logError } from '../_shared/log';
 
 export const scorecardRoutes = new Hono<{ Bindings: WorkerApiEnv }>();
 
@@ -48,7 +49,8 @@ scorecardRoutes.get('/:token', async (c) => {
      */
     c.header('Cache-Control', 'private, max-age=60');
     return c.json({ scorecard });
-  } catch {
+  } catch (err) {
+    logError('scorecards.get', err, c);
     return c.json({ error: 'Failed to load evaluation scorecard' }, 500);
   }
 });

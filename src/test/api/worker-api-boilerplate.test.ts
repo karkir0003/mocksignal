@@ -66,7 +66,19 @@ describe('Cloudflare Workers Hono API Boilerplate (#63)', () => {
 
       const res = await app.request('/api/v1/boom', {}, testEnv);
       expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ error: 'Synthetic handler failure' });
+      // The raw exception message must not leak to clients; it is logged instead.
+      expect(await res.json()).toEqual({ error: 'Internal server error' });
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'api_error',
+          scope: 'unhandled',
+          method: 'GET',
+          error: expect.objectContaining({
+            name: 'Error',
+            message: 'Synthetic handler failure',
+          }),
+        })
+      );
       consoleErrorSpy.mockRestore();
     });
   });

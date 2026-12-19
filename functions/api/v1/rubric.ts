@@ -9,6 +9,7 @@ import {
 } from '../_shared/queries';
 import { fetchSupabaseJson } from '../_shared/supabase';
 import { isValidUuid } from '../_shared/validation';
+import { logError } from '../_shared/log';
 
 export const rubricRoutes = new Hono<WorkerHonoEnv>();
 
@@ -172,7 +173,8 @@ rubricRoutes.get('/:interview_type_id', async (c) => {
       interview_type_id: interviewTypeId,
       criteria,
     });
-  } catch {
+  } catch (err) {
+    logError('rubrics.list', err, c);
     return c.json({ error: 'Failed to load rubric criteria' }, 500);
   }
 });
@@ -232,7 +234,8 @@ rubricRoutes.patch('/:id', requireAuth, async (c) => {
 
     c.header('Cache-Control', 'private, no-store');
     return c.json({ criterion: row });
-  } catch {
+  } catch (err) {
+    logError('rubrics.update', err, c);
     return c.json({ error: 'Failed to update rubric criterion' }, 500);
   }
 });

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { timing } from 'hono/timing';
 import type { WorkerApiEnv } from './_shared/env';
+import { logError } from './_shared/log';
 import { authRoutes } from './v1/auth';
 import { healthRoutes } from './v1/health';
 import { historyRoutes } from './v1/history';
@@ -20,7 +21,9 @@ export function createApiApp() {
   app.use('*', timing());
 
   app.onError((err, c) => {
-    return c.json({ error: err.message || 'Internal server error' }, 500);
+    logError('unhandled', err, c);
+    // Never echo err.message: unexpected exceptions can carry upstream/internal detail.
+    return c.json({ error: 'Internal server error' }, 500);
   });
 
   app.notFound((c) => c.json({ error: 'API endpoint not found' }, 404));

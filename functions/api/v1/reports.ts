@@ -9,6 +9,7 @@ import { requireAuth, type WorkerHonoEnv } from '../_shared/auth';
 import { getSupabaseConfig, type WorkerApiEnv } from '../_shared/env';
 import { fetchSupabaseJson } from '../_shared/supabase';
 import { escapeHtml, isValidUuid, sanitizeEmailHeaderText } from '../_shared/validation';
+import { logError, truncate } from '../_shared/log';
 
 interface ReportsEnv extends WorkerApiEnv {
   RESEND_API_KEY?: string;
@@ -204,13 +205,26 @@ reportsRoutes.post('/', async (c) => {
     );
 
     if (!emailRes.ok) {
-      await emailRes.body?.cancel();
+      // Resend error bodies are `{ statusCode, name, message }`; never log the recipient or HTML.
+      let resendError: { name?: unknown; message?: unknown } | null = null;
+      try {
+        resendError = (await emailRes.json()) as { name?: unknown; message?: unknown };
+      } catch {
+        await emailRes.body?.cancel().catch(() => undefined);
+      }
+      console.error({
+        event: 'resend_error',
+        status: emailRes.status,
+        name: typeof resendError?.name === 'string' ? resendError.name : null,
+        message: typeof resendError?.message === 'string' ? truncate(resendError.message) : null,
+      });
       return c.json({ error: 'Failed to dispatch feedback email' }, 502);
     }
 
     const emailJson = await emailRes.json();
     return c.json({ success: true, resend: emailJson });
-  } catch {
+  } catch (err) {
+    logError('reports.send', err, c);
     return c.json({ error: 'Failed to process feedback report request' }, 500);
   }
 });
