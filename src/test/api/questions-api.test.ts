@@ -1,20 +1,35 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiApp } from '../../../functions/api/app';
 import {
+  createQuestion,
+  deleteQuestion,
+  findQuestionByTrackAndTitle,
   getActiveQuestions,
+  updateQuestion,
   type QuestionRow,
 } from '../../../functions/api/_shared/queries';
 
 vi.mock('../../../functions/api/_shared/queries', () => ({
   getActiveQuestions: vi.fn(),
+  createQuestion: vi.fn(),
+  findQuestionByTrackAndTitle: vi.fn(),
+  updateQuestion: vi.fn(),
+  deleteQuestion: vi.fn(),
 }));
 
 const mockedGetActiveQuestions = vi.mocked(getActiveQuestions);
+const mockedCreateQuestion = vi.mocked(createQuestion);
+const mockedFindQuestionByTrackAndTitle = vi.mocked(findQuestionByTrackAndTitle);
+const mockedUpdateQuestion = vi.mocked(updateQuestion);
+const mockedDeleteQuestion = vi.mocked(deleteQuestion);
 
 const mockEnv = {
   SUPABASE_URL: 'https://example.supabase.co',
   SUPABASE_ANON_KEY: 'test-anon-key',
 };
+
+const TYPE_UUID = '11111111-1111-4111-8111-111111111111';
+const QUESTION_UUID = '22222222-2222-4222-8222-222222222222';
 
 function stubAuthFetch(role: 'admin' | 'interviewer' | 'candidate') {
   vi.stubGlobal(
@@ -142,5 +157,506 @@ describe('GET /api/v1/questions', () => {
 
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'Failed to load questions' });
+  });
+});
+
+describe('POST /api/v1/questions', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('returns 401 when Authorization header is missing', async () => {
+    const res = await apiApp.request(
+      '/api/v1/questions',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ interview_type_id: TYPE_UUID, title: 'Rate Limiter' }),
+      },
+      mockEnv
+    );
+    expect(res.status).toBe(401);
+    expect(mockedCreateQuestion).not.toHaveBeenCalled();
+  });
+
+  it.each(['candidate', 'interviewer'] as const)(
+    'returns 403 for %s role without calling createQuestion',
+    async (role) => {
+      stubAuthFetch(role);
+
+      const res = await apiApp.request(
+        '/api/v1/questions',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer valid-token',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ interview_type_id: TYPE_UUID, title: 'Rate Limiter' }),
+        },
+        mockEnv
+      );
+
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'Forbidden' });
+      expect(mockedCreateQuestion).not.toHaveBeenCalled();
+    }
+  );
+
+  it('returns 400 on invalid JSON or invalid fields', async () => {
+    stubAuthFetch('admin');
+
+    const badJsonRes = await apiApp.request(
+      '/api/v1/questions',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer valid-token',
+          'Content-Type': 'application/json',
+        },
+        body: '{invalid',
+      },
+      mockEnv
+    );
+    expect(badJsonRes.status).toBe(400);
+
+    const invalidBodies = [
+      { interview_type_id: 'not-a-uuid', title: 'Rate Limiter' },
+      { interview_type_id: TYPE_UUID, title: '   ' },
+    ];
+
+    for (const body of invalidBodies) {
+      const res = await apiApp.request(
+        '/api/v1/questions',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer valid-token',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        },
+        mockEnv
+      );
+      expect(res.status).toBe(400);
+    }
+
+    expect(mockedCreateQuestion).not.toHaveBeenCalled();
+  });
+
+  it('returns 201 for admin with trimmed payload and headers', async () => {
+    stubAuthFetch('admin');
+    const created: QuestionRow = {
+      id: QUESTION_UUID,
+      interview_type_id: TYPE_UUID,
+      title: 'Rate Limiter',
+    };
+    mockedCreateQuestion.mockResolvedValue({
+      ok: true,
+      status: 201,
+      data: [created],
+    } as never);
+
+    const res = await apiApp.request(
+      '/api/v1/questions',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer valid-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          interview_type_id: `  ${TYPE_UUID}  `,
+          title: '  Rate Limiter  ',
+        }),
+      },
+      mockEnv
+    );
+
+    expect(res.status).toBe(201);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(res.headers.get('Server-Timing')).toContain('db_create_question');
+    expect(mockedCreateQuestion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        supabaseUrl: mockEnv.SUPABASE_URL,
+        supabaseAnonKey: mockEnv.SUPABASE_ANON_KEY,
+      }),
+      {
+        token: 'valid-token',
+        input: { interview_type_id: TYPE_UUID, title: 'Rate Limiter' },
+      }
+    );
+    expect(await res.json()).toEqual({ question: created });
+  });
+
+  it('reactivates an inactive question when POST hits a 409 conflict', async () => {
+    stubAuthFetch('admin');
+    const inactive: QuestionRow = {
+      id: QUESTION_UUID,
+      interview_type_id: TYPE_UUID,
+      title: 'Rate Limiter',
+      is_active: false,
+    } as QuestionRow;
+    const reactivated: QuestionRow = {
+      id: QUESTION_UUID,
+      interview_type_id: TYPE_UUID,
+      title: 'Rate Limiter',
+      is_active: true,
+    } as QuestionRow;
+
+    mockedCreateQuestion.mockResolvedValue({
+      ok: false,
+      status: 409,
+      data: null,
+    } as never);
+    mockedFindQuestionByTrackAndTitle.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: [inactive],
+    } as never);
+    mockedUpdateQuestion.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: [reactivated],
+    } as never);
+
+    const res = await apiApp.request(
+      '/api/v1/questions',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer valid-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          interview_type_id: TYPE_UUID,
+          title: 'Rate Limiter',
+        }),
+      },
+      mockEnv
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(mockedFindQuestionByTrackAndTitle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        supabaseUrl: mockEnv.SUPABASE_URL,
+        supabaseAnonKey: mockEnv.SUPABASE_ANON_KEY,
+      }),
+      {
+        token: 'valid-token',
+        interviewTypeId: TYPE_UUID,
+        title: 'Rate Limiter',
+      }
+    );
+    expect(mockedUpdateQuestion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        supabaseUrl: mockEnv.SUPABASE_URL,
+        supabaseAnonKey: mockEnv.SUPABASE_ANON_KEY,
+      }),
+      {
+        token: 'valid-token',
+        id: QUESTION_UUID,
+        input: { is_active: true },
+      }
+    );
+    expect(await res.json()).toEqual({ question: reactivated });
+  });
+
+  it('returns 409 when POST conflicts with an already-active question', async () => {
+    stubAuthFetch('admin');
+    mockedCreateQuestion.mockResolvedValue({
+      ok: false,
+      status: 409,
+      data: null,
+    } as never);
+    mockedFindQuestionByTrackAndTitle.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: [
+        {
+          id: QUESTION_UUID,
+          interview_type_id: TYPE_UUID,
+          title: 'Rate Limiter',
+          is_active: true,
+        },
+      ],
+    } as never);
+
+    const res = await apiApp.request(
+      '/api/v1/questions',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer valid-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          interview_type_id: TYPE_UUID,
+          title: 'Rate Limiter',
+        }),
+      },
+      mockEnv
+    );
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: 'An active question with this title already exists in this track',
+    });
+    expect(mockedUpdateQuestion).not.toHaveBeenCalled();
+  });
+});
+
+describe('PATCH /api/v1/questions/:id', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each(['candidate', 'interviewer'] as const)(
+    'returns 403 for %s role without calling updateQuestion',
+    async (role) => {
+      stubAuthFetch(role);
+
+      const res = await apiApp.request(
+        `/api/v1/questions/${QUESTION_UUID}`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer valid-token',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ title: 'Updated' }),
+        },
+        mockEnv
+      );
+
+      expect(res.status).toBe(403);
+      expect(mockedUpdateQuestion).not.toHaveBeenCalled();
+    }
+  );
+
+  it('returns 400 on invalid id or empty/invalid patch body', async () => {
+    stubAuthFetch('admin');
+
+    const badIdRes = await apiApp.request(
+      '/api/v1/questions/not-a-uuid',
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: 'Bearer valid-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ title: 'Updated' }),
+      },
+      mockEnv
+    );
+    expect(badIdRes.status).toBe(400);
+
+    const badBodies = [{}, { title: '   ' }, { interview_type_id: 'bad' }, { is_active: 'true' }];
+    for (const body of badBodies) {
+      const res = await apiApp.request(
+        `/api/v1/questions/${QUESTION_UUID}`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer valid-token',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        },
+        mockEnv
+      );
+      expect(res.status).toBe(400);
+    }
+
+    expect(mockedUpdateQuestion).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 when no matching question row is updated', async () => {
+    stubAuthFetch('admin');
+    mockedUpdateQuestion.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: [],
+    } as never);
+
+    const res = await apiApp.request(
+      `/api/v1/questions/${QUESTION_UUID}`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: 'Bearer valid-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ title: 'Updated' }),
+      },
+      mockEnv
+    );
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'Question not found' });
+  });
+
+  it('returns 409 when updating a question conflicts with an existing title', async () => {
+    stubAuthFetch('admin');
+    mockedUpdateQuestion.mockResolvedValue({
+      ok: false,
+      status: 409,
+      data: null,
+    } as never);
+
+    const res = await apiApp.request(
+      `/api/v1/questions/${QUESTION_UUID}`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: 'Bearer valid-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ title: 'LRU Cache' }),
+      },
+      mockEnv
+    );
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: 'A question with this title already exists in this track',
+    });
+  });
+
+  it('returns 200 with updated question for admin', async () => {
+    stubAuthFetch('admin');
+    const updated: QuestionRow = {
+      id: QUESTION_UUID,
+      interview_type_id: TYPE_UUID,
+      title: 'Distributed Rate Limiter',
+    };
+    mockedUpdateQuestion.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: [updated],
+    } as never);
+
+    const res = await apiApp.request(
+      `/api/v1/questions/${QUESTION_UUID}`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: 'Bearer valid-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ title: '  Distributed Rate Limiter  ' }),
+      },
+      mockEnv
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(res.headers.get('Server-Timing')).toContain('db_update_question');
+    expect(await res.json()).toEqual({ question: updated });
+  });
+});
+
+describe('DELETE /api/v1/questions/:id', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each(['candidate', 'interviewer'] as const)(
+    'returns 403 for %s role without calling deleteQuestion',
+    async (role) => {
+      stubAuthFetch(role);
+
+      const res = await apiApp.request(
+        `/api/v1/questions/${QUESTION_UUID}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: 'Bearer valid-token' },
+        },
+        mockEnv
+      );
+
+      expect(res.status).toBe(403);
+      expect(mockedDeleteQuestion).not.toHaveBeenCalled();
+    }
+  );
+
+  it('returns 400 on invalid question id', async () => {
+    stubAuthFetch('admin');
+
+    const res = await apiApp.request(
+      '/api/v1/questions/not-a-uuid',
+      {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer valid-token' },
+      },
+      mockEnv
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockedDeleteQuestion).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 when no matching question row is deactivated', async () => {
+    stubAuthFetch('admin');
+    mockedDeleteQuestion.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: [],
+    } as never);
+
+    const res = await apiApp.request(
+      `/api/v1/questions/${QUESTION_UUID}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer valid-token' },
+      },
+      mockEnv
+    );
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'Question not found' });
+  });
+
+  it('returns 200 and soft-deletes question for admin', async () => {
+    stubAuthFetch('admin');
+    mockedDeleteQuestion.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: [{ id: QUESTION_UUID }],
+    } as never);
+
+    const res = await apiApp.request(
+      `/api/v1/questions/${QUESTION_UUID}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer valid-token' },
+      },
+      mockEnv
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(res.headers.get('Server-Timing')).toContain('db_delete_question');
+    expect(mockedDeleteQuestion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        supabaseUrl: mockEnv.SUPABASE_URL,
+        supabaseAnonKey: mockEnv.SUPABASE_ANON_KEY,
+      }),
+      { token: 'valid-token', id: QUESTION_UUID }
+    );
+    expect(await res.json()).toEqual({ id: QUESTION_UUID, deleted: true });
   });
 });
