@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
 import { InterviewType, RubricCriterion } from '../../types';
 import { useToast } from '../common/Toast';
 import { trackEvent } from '../../lib/analytics';
@@ -21,6 +21,11 @@ export const SCALE_LABELS: Record<number, string> = {
   5: 'Exceptional',
 };
 
+interface ScaleEditEntry {
+  description: string;
+  example: string;
+}
+
 interface RubricStudioTabProps {
   interviewTypes: InterviewType[];
   allCriteria: RubricCriterion[];
@@ -29,6 +34,14 @@ interface RubricStudioTabProps {
   onNavigateToGrade: () => void;
 }
 
+const EMPTY_SCALE_FORM: Record<string, ScaleEditEntry> = {
+  '1': { description: '', example: '' },
+  '2': { description: '', example: '' },
+  '3': { description: '', example: '' },
+  '4': { description: '', example: '' },
+  '5': { description: '', example: '' },
+};
+
 export function RubricStudioTab({
   interviewTypes,
   allCriteria,
@@ -36,6 +49,7 @@ export function RubricStudioTab({
   isAdmin,
   onNavigateToGrade,
 }: RubricStudioTabProps) {
+  const { session } = useAuth();
   const { success, error: showError } = useToast();
 
   const [rubricTrackId, setRubricTrackId] = useState<string>(
@@ -44,10 +58,10 @@ export function RubricStudioTab({
   const [editingCriterionId, setEditingCriterionId] = useState<string | null>(null);
   const [editCriterionForm, setEditCriterionForm] = useState<{
     label: string;
-    scale_descriptions: Record<string, string>;
+    scale_descriptions: Record<string, ScaleEditEntry>;
   }>({
     label: '',
-    scale_descriptions: { '1': '', '2': '', '3': '', '4': '', '5': '' },
+    scale_descriptions: EMPTY_SCALE_FORM,
   });
   const [isSavingRubric, setIsSavingRubric] = useState(false);
 
@@ -60,22 +74,22 @@ export function RubricStudioTab({
 
   const handleStartEditCriterion = (criterion: RubricCriterion) => {
     setEditingCriterionId(criterion.id);
-    const extractScaleText = (lvl: number) => {
+    const toEntry = (lvl: number): ScaleEditEntry => {
       const parsed = normalizeRubricScale(criterion.scale_descriptions?.[String(lvl)]);
-      if (parsed.example) {
-        return `${parsed.description}\n\n> "${parsed.example}"`;
-      }
-      return parsed.description;
+      return {
+        description: parsed.description,
+        example: parsed.example || '',
+      };
     };
 
     setEditCriterionForm({
       label: criterion.label,
       scale_descriptions: {
-        '1': extractScaleText(1),
-        '2': extractScaleText(2),
-        '3': extractScaleText(3),
-        '4': extractScaleText(4),
-        '5': extractScaleText(5),
+        '1': toEntry(1),
+        '2': toEntry(2),
+        '3': toEntry(3),
+        '4': toEntry(4),
+        '5': toEntry(5),
       },
     });
   };
@@ -84,57 +98,80 @@ export function RubricStudioTab({
     setEditingCriterionId(null);
   };
 
+  const updateScaleField = (lvl: number, field: keyof ScaleEditEntry, value: string) => {
+    setEditCriterionForm((prev) => ({
+      ...prev,
+      scale_descriptions: {
+        ...prev.scale_descriptions,
+        [String(lvl)]: {
+          ...prev.scale_descriptions[String(lvl)],
+          [field]: value,
+        },
+      },
+    }));
+  };
+
   const handleSaveCriterion = async () => {
     if (!isAdmin) {
       showError('Permission Denied', 'Only administrators are authorized to update rubric definitions.');
       return;
     }
     if (!editingCriterionId) return;
-    if (!editCriterionForm.label.trim()) {
+
+    const trimmedLabel = editCriterionForm.label.trim();
+    if (!trimmedLabel) {
       showError('Validation Error', 'Rubric axis label cannot be empty.');
+      return;
+    }
+
+    const updatedScales: Record<string, string | { description: string; example: string }> = {};
+    for (const lvl of [1, 2, 3, 4, 5]) {
+      const entry = editCriterionForm.scale_descriptions[String(lvl)];
+      const description = entry?.description.trim() || '';
+      if (!description) {
+        showError('Validation Error', `Level ${lvl} description cannot be empty.`);
+        return;
+      }
+      const example = entry?.example.trim() || '';
+      updatedScales[String(lvl)] = example ? { description, example } : description;
+    }
+
+    const token = session?.access_token;
+    if (!token) {
+      showError('Not Authenticated', 'Please sign in again to save rubric changes.');
       return;
     }
 
     try {
       setIsSavingRubric(true);
-      const parseFormLevel = (lvl: number) => {
-        const raw = editCriterionForm.scale_descriptions[String(lvl)]?.trim() || '';
-        const parsed = normalizeRubricScale(raw);
-        if (parsed.example) {
-          return {
-            description: parsed.description,
-            example: parsed.example,
-          };
-        }
-        return parsed.description;
-      };
-
-      const updatedScales = {
-        '1': parseFormLevel(1),
-        '2': parseFormLevel(2),
-        '3': parseFormLevel(3),
-        '4': parseFormLevel(4),
-        '5': parseFormLevel(5),
-      };
-
-      const { error } = await supabase
-        .from('rubric_criteria')
-        .update({
-          label: editCriterionForm.label.trim(),
+      const res = await fetch(`/api/v1/rubrics/${encodeURIComponent(editingCriterionId)}`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          label: trimmedLabel,
           scale_descriptions: updatedScales,
-        })
-        .eq('id', editingCriterionId);
+        }),
+      });
 
-      if (error) {
-        throw error;
+      const payload = (await res.json().catch(() => ({}))) as {
+        criterion?: RubricCriterion;
+        error?: string;
+      };
+
+      if (!res.ok) {
+        throw new Error(payload.error || 'Could not save rubric changes.');
       }
 
+      const savedCriterion = payload.criterion;
       setAllCriteria((prev) =>
         prev.map((c) =>
           c.id === editingCriterionId
-            ? {
+            ? savedCriterion ?? {
                 ...c,
-                label: editCriterionForm.label.trim(),
+                label: trimmedLabel,
                 scale_descriptions: updatedScales,
               }
             : c
@@ -142,10 +179,10 @@ export function RubricStudioTab({
       );
 
       trackEvent('rubric_calibrated', {
-        axis: editCriterionForm.label.trim(),
+        axis: trimmedLabel,
       });
 
-      success('Rubric Updated', `"${editCriterionForm.label.trim()}" calibration definitions saved successfully.`);
+      success('Rubric Updated', `"${trimmedLabel}" calibration definitions saved successfully.`);
       setEditingCriterionId(null);
     } catch (err: unknown) {
       const e = err as Error;
@@ -323,10 +360,14 @@ export function RubricStudioTab({
                     </label>
                     <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
                       {[1, 2, 3, 4, 5].map((lvl) => {
+                        const entry = editCriterionForm.scale_descriptions[String(lvl)] || {
+                          description: '',
+                          example: '',
+                        };
                         return (
                           <div
                             key={lvl}
-                            className="bg-slate-50/80 rounded-xl p-3 border border-slate-200 space-y-2"
+                            className="bg-slate-50/80 rounded-xl p-3 border border-slate-200 space-y-2.5"
                           >
                             <div className="flex items-center justify-between">
                               <span className="font-mono text-xs font-bold text-slate-700">
@@ -336,21 +377,32 @@ export function RubricStudioTab({
                                 {SCALE_LABELS[lvl]}
                               </span>
                             </div>
-                            <textarea
-                              rows={5}
-                              value={editCriterionForm.scale_descriptions[String(lvl)] || ''}
-                              onChange={(e) =>
-                                setEditCriterionForm((prev) => ({
-                                  ...prev,
-                                  scale_descriptions: {
-                                    ...prev.scale_descriptions,
-                                    [String(lvl)]: e.target.value,
-                                  },
-                                }))
-                              }
-                              placeholder={`Level ${lvl} benchmark definition...`}
-                              className="w-full p-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-none bg-white leading-relaxed"
-                            />
+
+                            <div className="space-y-1">
+                              <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                                Verbiage *
+                              </label>
+                              <textarea
+                                rows={4}
+                                value={entry.description}
+                                onChange={(e) => updateScaleField(lvl, 'description', e.target.value)}
+                                placeholder={`Level ${lvl} benchmark definition...`}
+                                className="w-full p-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-none bg-white leading-relaxed"
+                              />
+                            </div>
+
+                            <div className="space-y-1">
+                              <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                                What it sounds like
+                              </label>
+                              <textarea
+                                rows={3}
+                                value={entry.example}
+                                onChange={(e) => updateScaleField(lvl, 'example', e.target.value)}
+                                placeholder="Optional example quote..."
+                                className="w-full p-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-none bg-white italic leading-relaxed"
+                              />
+                            </div>
                           </div>
                         );
                       })}
