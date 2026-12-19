@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { LoginPage } from '../pages/LoginPage';
-import * as AuthModule from '../contexts/AuthContext';
-import { ToastProvider } from '../components/common/Toast';
+import { LoginPage } from '../../pages/LoginPage';
+import * as AuthModule from '../../contexts/AuthContext';
+import { ToastProvider } from '../../components/common/Toast';
 
 describe('LoginPage Authentication & Error Recovery', () => {
   const mockSignInWithMagicLink = vi.fn();

@@ -69,4 +69,4 @@ No query parameters. Always filters `is_active = eq.true` server-side.
 - [ ] Authenticated `admin` and `interviewer` receive `200` with `{ interview_types }` ordered by `display_order ASC`, omitting `is_active`.
 - [ ] Response includes `Cache-Control: private, max-age=300` and `Server-Timing: db_interview_types`.
 - [ ] Upstream Supabase error returns `502`; thrown exception returns `500`.
-- [ ] `src/test/grading-validation.test.tsx` mocks `/api/v1/interview-types` and drops the direct `supabase.from('interview_types')` mock.
+- [ ] `src/test/admin/grading-validation.test.tsx` mocks `/api/v1/interview-types` and drops the direct `supabase.from('interview_types')` mock.

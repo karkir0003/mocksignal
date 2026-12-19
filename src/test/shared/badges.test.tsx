@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { HireabilityBadge, ScoreBadge, ScoreProgressBar } from '../components/common/Badges';
+import { HireabilityBadge, ScoreBadge, ScoreProgressBar } from '../../components/common/Badges';
 
 describe('Badges & UI Display Components', () => {
   describe('HireabilityBadge', () => {

@@ -5,7 +5,7 @@ import {
   buildStripeTipUrl,
   buildScorecardReportUrl,
   buildCandidateHistoryLoginUrl,
-} from '../lib/constants';
+} from '../../lib/constants';
 
 describe('Centralized URL & Attribution Constants', () => {
   it('exports default public external URLs', () => {

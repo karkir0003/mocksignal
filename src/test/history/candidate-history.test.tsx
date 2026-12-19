@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { CandidateHistoryPage, STAFF_SESSIONS_PAGE_SIZE } from '../pages/CandidateHistoryPage';
-import * as AuthModule from '../contexts/AuthContext';
-import { supabase } from '../lib/supabase';
+import { CandidateHistoryPage, STAFF_SESSIONS_PAGE_SIZE } from '../../pages/CandidateHistoryPage';
+import * as AuthModule from '../../contexts/AuthContext';
+import { supabase } from '../../lib/supabase';
 
 const alexCandidate = {
   id: 'cand-alex',

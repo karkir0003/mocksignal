@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { trackPageView, trackEvent, getMeasurementId } from '../lib/analytics';
+import { trackPageView, trackEvent, getMeasurementId } from '../../lib/analytics';
 
 describe('Google Analytics & GTM Tracker', () => {
   beforeEach(() => {

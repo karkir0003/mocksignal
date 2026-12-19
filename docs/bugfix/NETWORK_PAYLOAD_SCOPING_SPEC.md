@@ -45,5 +45,5 @@ Applying the **principle of least privilege / data minimization** at the query l
 ---
 
 ## Verification & Regression Guards
-- Regression assertions in `src/test/grading-validation.test.tsx`, `src/test/scorecard-rubrics.test.tsx`, and `src/test/candidate-history.test.tsx` enforce no `*` projections, track-scoped `interview_type_id` filtering, and bounded staff limits.
+- Regression assertions in `src/test/admin/grading-validation.test.tsx`, `src/test/scorecard/scorecard-rubrics.test.tsx`, and `src/test/history/candidate-history.test.tsx` enforce no `*` projections, track-scoped `interview_type_id` filtering, and bounded staff limits.
 - Verified with `tsc -b`, `vitest run` (15 test files, 75 tests), and `vite build`.

@@ -74,4 +74,4 @@ No query parameters for this iteration. Always filters `is_active = eq.true` ser
 - [ ] Authenticated `admin` and `interviewer` receive `200` with `{ questions }` ordered by `title ASC`, omitting `is_active`.
 - [ ] Response includes `Cache-Control: private, no-store` and `Server-Timing: db_questions`.
 - [ ] Upstream Supabase error returns `502`; thrown exception returns `500`.
-- [ ] `src/test/grading-validation.test.tsx` mocks `/api/v1/questions` and removes the direct `supabase.from('questions')` mock.
+- [ ] `src/test/admin/grading-validation.test.tsx` mocks `/api/v1/questions` and removes the direct `supabase.from('questions')` mock.
