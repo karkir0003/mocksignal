@@ -102,7 +102,11 @@ jobs:
         env:
           STAGING_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
         run: |
-          supabase db reset --db-url "$STAGING_DB_URL" --no-seed --yes
+          # Isolate migrations so the CLI doesn't parse local auth signing_keys_path from config.toml
+          mkdir -p /tmp/sb-staging/supabase
+          ln -s "$PWD/supabase/migrations" /tmp/sb-staging/supabase/migrations
+
+          supabase --workdir /tmp/sb-staging db reset --remote="$STAGING_DB_URL" --no-seed --yes
           psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 -f supabase/dev-users.sql
 
       - name: Setup Node.js & Yarn
