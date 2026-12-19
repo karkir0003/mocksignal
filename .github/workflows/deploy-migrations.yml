@@ -39,5 +39,9 @@ jobs:
             exit 1
           fi
 
+          # Isolate migrations so the CLI doesn't parse local auth signing_keys_path from config.toml
+          mkdir -p /tmp/sb-push/supabase
+          ln -s "$PWD/supabase/migrations" /tmp/sb-push/supabase/migrations
+
           echo "Applying pending migrations to Supabase production..."
-          supabase db push --db-url "$SUPABASE_DB_URL" --include-all --yes
+          supabase --workdir /tmp/sb-push db push --remote="$SUPABASE_DB_URL" --include-all --yes
