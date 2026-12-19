@@ -428,3 +428,100 @@ BEGIN
 
   RAISE NOTICE 'SUCCESS: All unused anon table grants are revoked while public rubric_criteria read remains available!';
 END $$;
+
+-- ==============================================================================
+-- Automated Questions Write RLS Verification Test (public.questions)
+-- ==============================================================================
+DO $$
+DECLARE
+  v_admin_id          uuid;
+  v_candidate_id      uuid;
+  v_track_id          uuid;
+  v_test_question_id  uuid;
+  v_new_question_id   uuid;
+  v_count             int;
+  v_denied            boolean;
+BEGIN
+  SELECT id INTO v_admin_id FROM public.profiles WHERE role = 'admin' LIMIT 1;
+  SELECT id INTO v_candidate_id FROM public.profiles WHERE role = 'candidate' LIMIT 1;
+  SELECT id INTO v_track_id FROM public.interview_types WHERE is_active = true LIMIT 1;
+  SELECT id INTO v_test_question_id FROM public.questions LIMIT 1;
+
+  IF v_admin_id IS NULL OR v_candidate_id IS NULL OR v_track_id IS NULL OR v_test_question_id IS NULL THEN
+    RAISE EXCEPTION 'QUESTIONS RLS SETUP FAILED: Missing admin, candidate, active track, or question row';
+  END IF;
+
+  BEGIN
+    -- TEST 1: anon CANNOT INSERT or UPDATE public.questions
+    PERFORM set_config('request.jwt.claim.sub', '', true);
+    PERFORM set_config('request.jwt.claim.role', 'anon', true);
+    PERFORM set_config('role', 'anon', true);
+
+    v_denied := false;
+    BEGIN
+      INSERT INTO public.questions (interview_type_id, title, is_active)
+      VALUES (v_track_id, 'Anon Hacked Question 9999', true);
+    EXCEPTION WHEN insufficient_privilege THEN
+      v_denied := true;
+    END;
+    IF NOT v_denied THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: anon was able to INSERT into public.questions!';
+    END IF;
+
+    BEGIN
+      UPDATE public.questions SET title = 'Anon Hacked Title' WHERE id = v_test_question_id;
+      GET DIAGNOSTICS v_count = ROW_COUNT;
+      IF v_count > 0 THEN
+        RAISE EXCEPTION 'RLS SECURITY BREACH: anon was able to UPDATE public.questions!';
+      END IF;
+    EXCEPTION WHEN insufficient_privilege THEN
+      NULL;
+    END;
+
+    -- TEST 2: candidate CANNOT INSERT or UPDATE public.questions
+    PERFORM set_config('request.jwt.claim.sub', v_candidate_id::text, true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('role', 'authenticated', true);
+
+    v_denied := false;
+    BEGIN
+      INSERT INTO public.questions (interview_type_id, title, is_active)
+      VALUES (v_track_id, 'Candidate Hacked Question 9999', true);
+    EXCEPTION WHEN insufficient_privilege THEN
+      v_denied := true;
+    END;
+    IF NOT v_denied THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: candidate was able to INSERT into public.questions!';
+    END IF;
+
+    UPDATE public.questions SET title = 'Candidate Hacked Title' WHERE id = v_test_question_id;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    IF v_count > 0 THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: candidate was able to UPDATE public.questions!';
+    END IF;
+
+    -- TEST 3: admin CAN INSERT and soft-delete UPDATE public.questions
+    PERFORM set_config('request.jwt.claim.sub', v_admin_id::text, true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('role', 'authenticated', true);
+
+    INSERT INTO public.questions (interview_type_id, title, is_active)
+    VALUES (v_track_id, 'RLS Test Question 9999', true)
+    RETURNING id INTO v_new_question_id;
+
+    UPDATE public.questions SET is_active = false WHERE id = v_new_question_id;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    IF v_count != 1 THEN
+      RAISE EXCEPTION 'ACCESS ISSUE: admin was unable to UPDATE public.questions!';
+    END IF;
+
+    RAISE EXCEPTION '__QUESTIONS_RLS_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__QUESTIONS_RLS_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All public.questions write RLS assertions passed!';
+END $$;

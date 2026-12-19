@@ -362,7 +362,10 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
       '/api/v1/questions',
       expect.objectContaining({ headers: expect.any(Object) })
     );
-    expect(fetchSpy).toHaveBeenCalledWith('/api/v1/rubrics/type-1?active=true');
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/v1/rubrics/type-1?active=true',
+      { cache: 'no-store' }
+    );
     expect(fetchSpy).toHaveBeenCalledWith(
       '/api/v1/evaluations?limit=30&offset=0',
       expect.objectContaining({ headers: expect.any(Object) })

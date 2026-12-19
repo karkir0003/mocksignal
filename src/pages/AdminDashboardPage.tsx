@@ -93,7 +93,9 @@ async function fetchAllActiveCriteria(
   const results = await Promise.all(
     interviewTypes.map(async (type) => {
       const url = `/api/v1/rubrics/${encodeURIComponent(type.id)}?active=true`;
-      const res = await fetchApi('/api/v1/rubrics/:interview_type_id', url);
+      const res = await fetchApi('/api/v1/rubrics/:interview_type_id', url, {
+        cache: 'no-store',
+      });
       if (!res.ok) {
         throw new Error(`Failed to load rubric criteria for ${type.name}: ${res.status}`);
       }
