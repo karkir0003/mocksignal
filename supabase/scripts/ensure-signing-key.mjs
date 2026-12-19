@@ -30,6 +30,22 @@ function parseSigningKeysJson(rawOutput) {
   return keys;
 }
 
+function formatExecError(err) {
+  if (!err || typeof err !== 'object') return String(err);
+  const status = 'status' in err ? err.status : undefined;
+  const stderr = 'stderr' in err ? String(err.stderr ?? '').trim() : '';
+  const stdout = 'stdout' in err ? String(err.stdout ?? '').trim() : '';
+  const msg = err instanceof Error ? err.message : String(err);
+  return [
+    msg,
+    status !== undefined ? `exit=${status}` : '',
+    stderr ? `stderr=${stderr}` : '',
+    stdout ? `stdout=${stdout}` : '',
+  ]
+    .filter(Boolean)
+    .join(' | ');
+}
+
 /**
  * Ensures supabase/signing_keys.json exists as a valid non-empty JSON array of ES256 JWKs.
  * Returns true if a new key was written, false if an existing valid key was reused.
@@ -45,18 +61,44 @@ export function ensureSigningKey({ rotate = false, keyPath = SIGNING_KEY_PATH } 
       : '🔑 Generating local signing key...'
   );
 
-  /**
-   * Generate local JWKS signing key using P-256 algorithm
-   * due to balancing fast and comparable security relative to RSA-2048
-   * Docs: https://supabase.com/docs/guides/auth/signing-keys#choosing-the-right-signing-algorithm
-   */
-  const raw = execSync('supabase gen signing-key --algorithm ES256', {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const keys = parseSigningKeysJson(raw);
-
   fs.mkdirSync(path.dirname(keyPath), { recursive: true });
+  const backupPath = `${keyPath}.bak`;
+  const hadExisting = fs.existsSync(keyPath);
+
+  if (hadExisting && rotate) {
+    fs.copyFileSync(keyPath, backupPath);
+  }
+  if (!hadExisting || rotate) {
+    fs.writeFileSync(keyPath, '[]\n', 'utf8');
+  }
+
+  let raw = '';
+  try {
+    raw = execSync('supabase gen signing-key --algorithm ES256', {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    if (hadExisting && rotate && fs.existsSync(backupPath)) {
+      fs.renameSync(backupPath, keyPath);
+    }
+    throw new Error(formatExecError(err));
+  } finally {
+    if (fs.existsSync(backupPath)) {
+      fs.rmSync(backupPath, { force: true });
+    }
+  }
+
+  let keys;
+  try {
+    keys = parseSigningKeysJson(raw);
+  } catch {
+    if (!hasValidSigningKeyArray(keyPath)) {
+      throw new Error('No JSON object or array found in signing-key output');
+    }
+    keys = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
+  }
+
   const tmpPath = `${keyPath}.tmp`;
   fs.writeFileSync(tmpPath, `${JSON.stringify(keys, null, 2)}\n`, 'utf8');
   fs.renameSync(tmpPath, keyPath);

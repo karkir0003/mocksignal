@@ -10,16 +10,9 @@ const skipReset = process.argv.includes('--skip-reset');
 const useLiveEmail = process.argv.includes('--live-email');
 const rotateSigningKey = process.argv.includes('--rotate-signing-key');
 
-console.log('🔍 Checking local Supabase status...');
-
-let isRunning = false;
-try {
-  execSync('supabase status', { stdio: 'ignore' });
-  isRunning = true;
-} catch {
-  isRunning = false;
-}
-
+// Provision the signing key BEFORE probing status: with `signing_keys_path` set,
+// `supabase status` fails to load config when the key file is missing, which would
+// misreport a running stack as stopped and skip the restart below.
 let regeneratedKey = false;
 try {
   regeneratedKey = ensureSigningKey({ rotate: rotateSigningKey });
@@ -32,9 +25,24 @@ try {
   process.exit(1);
 }
 
-if (isRunning && regeneratedKey) {
-  console.log('♻️  Signing key rotated while Supabase was running; restarting to load new JWKS...');
-  execSync('supabase stop', { stdio: 'inherit' });
+if (regeneratedKey) {
+  // Containers load signing keys only at boot; a new key requires a restart or
+  // `supabase status` will mint ANON_KEYs the running stack rejects (401 → 502).
+  console.log('♻️  New signing key written; stopping any running Supabase stack so JWKS reloads...');
+  try {
+    execSync('supabase stop', { stdio: 'inherit' });
+  } catch {
+    // Not running — nothing to stop.
+  }
+}
+
+console.log('🔍 Checking local Supabase status...');
+
+let isRunning = false;
+try {
+  execSync('supabase status', { stdio: 'ignore' });
+  isRunning = true;
+} catch {
   isRunning = false;
 }
 

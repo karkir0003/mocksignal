@@ -32,7 +32,15 @@ if (!skipSnapshot) {
 // Step 1.5: Ensure local ES256 (P-256) signing key exists
 // -------------------------------------------------------------
 try {
-  ensureSigningKey({ rotate: rotateSigningKey });
+  if (ensureSigningKey({ rotate: rotateSigningKey })) {
+    // `supabase start` is a no-op on an already-running stack, which would keep
+    // serving the old JWKS. Stop first so the new key is loaded at boot.
+    try {
+      execSync('supabase stop', { stdio: 'inherit' });
+    } catch {
+      // Not running — nothing to stop.
+    }
+  }
 } catch (err) {
   console.error('\n❌ Failed to ensure local ES256 signing key.');
   console.error(err instanceof Error ? err.message : String(err));
