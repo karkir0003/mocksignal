@@ -64,7 +64,7 @@ export interface EvaluationsQueryParams {
 
 /**
  * Fetches evaluations across candidates for staff dashboards.
- * When `interviewerId` is provided, scopes results to the interviewer's data
+ * When `interviewerId` is provided, scopes results to the interviewer's data.
  * Requests `limit + 1` rows so callers can compute `has_more` without a COUNT query.
  */
 export function getInterviewerEvaluations(
@@ -137,11 +137,12 @@ export interface QuestionRow {
   id: string;
   interview_type_id: string;
   title: string;
+  is_active?: boolean;
 }
 
 /**
  * Fetches active questions ordered alphabetically by title.
- * Used by the Grade Interview and Question Bank tabs
+ * Used by the Grade Interview and Question Bank tabs.
  */
 export function getActiveQuestions(
   config: SupabaseConfig,
@@ -161,6 +162,114 @@ export function getActiveQuestions(
     config,
     `/rest/v1/questions?${qs.toString()}`,
     { token: params.token }
+  );
+}
+
+/**
+ * Looks up a question by track and exact title, including inactive (soft-deleted) rows.
+ * Used to reactivate a previously deactivated question instead of failing on uniqueness.
+ */
+export function findQuestionByTrackAndTitle(
+  config: SupabaseConfig,
+  params: { token: string; interviewTypeId: string; title: string }
+) {
+  const qs = new URLSearchParams({
+    select: ['id', 'interview_type_id', 'title', 'is_active'].join(','),
+    interview_type_id: `eq.${params.interviewTypeId}`,
+    title: `eq.${params.title}`,
+    limit: '1',
+  });
+
+  return fetchSupabaseJson<QuestionRow[]>(
+    config,
+    `/rest/v1/questions?${qs.toString()}`,
+    { token: params.token }
+  );
+}
+
+export interface CreateQuestionInput {
+  interview_type_id: string;
+  title: string;
+}
+
+export interface UpdateQuestionInput {
+  interview_type_id?: string;
+  title?: string;
+  is_active?: boolean;
+}
+
+/**
+ * Inserts a new active question and returns the created row.
+ */
+export function createQuestion(
+  config: SupabaseConfig,
+  params: { token: string; input: CreateQuestionInput }
+) {
+  const qs = new URLSearchParams({
+    select: ['id', 'interview_type_id', 'title'].join(','),
+  });
+
+  return fetchSupabaseJson<QuestionRow[]>(
+    config,
+    `/rest/v1/questions?${qs.toString()}`,
+    {
+      method: 'POST',
+      token: params.token,
+      headers: { Prefer: 'return=representation' },
+      body: {
+        interview_type_id: params.input.interview_type_id,
+        title: params.input.title,
+        is_active: true,
+      },
+    }
+  );
+}
+
+/**
+ * Updates fields on an existing question by ID and returns the updated row.
+ */
+export function updateQuestion(
+  config: SupabaseConfig,
+  params: { token: string; id: string; input: UpdateQuestionInput }
+) {
+  const qs = new URLSearchParams({
+    id: `eq.${params.id}`,
+    select: ['id', 'interview_type_id', 'title'].join(','),
+  });
+
+  return fetchSupabaseJson<QuestionRow[]>(
+    config,
+    `/rest/v1/questions?${qs.toString()}`,
+    {
+      method: 'PATCH',
+      token: params.token,
+      headers: { Prefer: 'return=representation' },
+      body: params.input,
+    }
+  );
+}
+
+/**
+ * Soft-deletes a question by setting `is_active = false` so historical evaluations stay intact.
+ */
+export function deleteQuestion(
+  config: SupabaseConfig,
+  params: { token: string; id: string }
+) {
+  const qs = new URLSearchParams({
+    id: `eq.${params.id}`,
+    select: ['id'].join(','),
+  });
+
+  return fetchSupabaseJson<{ id: string }[]>(
+    config,
+    `/rest/v1/questions?${qs.toString()}`,
+    {
+      method: 'PATCH',
+      token: params.token,
+      headers: { Prefer: 'return=representation' },
+      body: { is_active: false },
+    }
   );
 }
 

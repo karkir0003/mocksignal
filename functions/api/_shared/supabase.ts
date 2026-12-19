@@ -16,11 +16,13 @@ export async function fetchSupabaseJson<T>(
     method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
     token?: string;
     body?: unknown;
+    headers?: Record<string, string>;
   } = {}
 ): Promise<SupabaseFetchResult<T>> {
   const method = options.method ?? 'GET';
   const bearerToken = options.token || config.supabaseAnonKey;
   const headers: Record<string, string> = {
+    ...options.headers,
     apikey: config.supabaseAnonKey,
     Authorization: `Bearer ${bearerToken}`,
   };

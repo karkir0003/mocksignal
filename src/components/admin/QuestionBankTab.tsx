@@ -1,9 +1,10 @@
 import { useState, useMemo, FormEvent } from 'react';
-import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
 import { InterviewType, Question } from '../../types';
 import { useToast } from '../common/Toast';
+import { ConfirmModal } from '../common/ConfirmModal';
 import { trackEvent } from '../../lib/analytics';
-import { BookOpen, Plus, Search, Trash2, Loader2 } from 'lucide-react';
+import { BookOpen, Plus, Search, Trash2, Loader2, Pencil, Check, X } from 'lucide-react';
 
 interface QuestionBankTabProps {
   interviewTypes: InterviewType[];
@@ -16,6 +17,7 @@ export function QuestionBankTab({
   allQuestions,
   setAllQuestions,
 }: QuestionBankTabProps) {
+  const { session } = useAuth();
   const { success, error: showError, info } = useToast();
 
   const [bankTrackId, setBankTrackId] = useState<string>(
@@ -24,6 +26,11 @@ export function QuestionBankTab({
   const [newQuestionInput, setNewQuestionInput] = useState('');
   const [isAddingToBank, setIsAddingToBank] = useState(false);
   const [questionSearchQuery, setQuestionSearchQuery] = useState('');
+  const [questionToDeactivate, setQuestionToDeactivate] = useState<Question | null>(null);
+  const [isDeactivating, setIsDeactivating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   const currentTrack = useMemo(
     () => interviewTypes.find((t) => t.id === bankTrackId) || interviewTypes[0] || null,
@@ -53,25 +60,41 @@ export function QuestionBankTab({
       showError('Track Required', 'Please select an interview track first');
       return;
     }
+    const token = session?.access_token;
+    if (!token) {
+      showError('Not Authenticated', 'Please sign in again to add questions.');
+      return;
+    }
 
     try {
       setIsAddingToBank(true);
-      const { data, error } = await supabase
-        .from('questions')
-        .insert({
+      const res = await fetch('/api/v1/questions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
           interview_type_id: targetTrackId,
           title: newQuestionInput.trim(),
-          is_active: true,
-        })
-        .select('id, interview_type_id, title, is_active')
-        .single();
+        }),
+      });
 
-      if (error) throw error;
-      if (data) {
-        setAllQuestions((prev) => [...prev, data as Question]);
+      const payload = (await res.json().catch(() => ({}))) as {
+        question?: Omit<Question, 'is_active'>;
+        error?: string;
+      };
+
+      if (!res.ok) {
+        throw new Error(payload.error || 'Failed to add question');
+      }
+
+      if (payload.question) {
+        const created: Question = { ...payload.question, is_active: true };
+        setAllQuestions((prev) => [...prev, created]);
         setNewQuestionInput('');
         trackEvent('question_added_to_bank', { track: currentTrack?.name });
-        success('Question Added', `"${data.title}" added to the bank`);
+        success('Question Added', `"${created.title}" added to the bank`);
       }
     } catch (err: unknown) {
       const e = err as Error;
@@ -82,33 +105,102 @@ export function QuestionBankTab({
     }
   };
 
-  const handleDeleteQuestion = async (questionId: string, title: string) => {
-    if (!window.confirm(`Are you sure you want to delete or deactivate "${title}"?`)) {
+  const startEditing = (question: Question) => {
+    setEditingId(question.id);
+    setEditingTitle(question.title);
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+    setEditingTitle('');
+  };
+
+  const handleSaveEdit = async (question: Question) => {
+    const trimmed = editingTitle.trim();
+    if (!trimmed) {
+      showError('Question Title Required', 'Please enter a non-empty question title.');
+      return;
+    }
+    if (trimmed === question.title) {
+      cancelEditing();
+      return;
+    }
+    const token = session?.access_token;
+    if (!token) {
+      showError('Not Authenticated', 'Please sign in again to edit questions.');
       return;
     }
 
     try {
-      const { error: delError } = await supabase
-        .from('questions')
-        .delete()
-        .eq('id', questionId);
+      setIsSavingEdit(true);
+      const res = await fetch(`/api/v1/questions/${encodeURIComponent(question.id)}`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ title: trimmed }),
+      });
 
-      if (delError) {
-        const { error: updateError } = await supabase
-          .from('questions')
-          .update({ is_active: false })
-          .eq('id', questionId);
+      const payload = (await res.json().catch(() => ({}))) as {
+        question?: Omit<Question, 'is_active'>;
+        error?: string;
+      };
 
-        if (updateError) throw updateError;
-        setAllQuestions((prev) => prev.filter((q) => q.id !== questionId));
-        info('Question Archived', `"${title}" was archived to protect past evaluations.`);
-      } else {
-        setAllQuestions((prev) => prev.filter((q) => q.id !== questionId));
-        success('Question Removed', `"${title}" has been deleted.`);
+      if (!res.ok) {
+        throw new Error(payload.error || 'Failed to update question');
       }
+
+      setAllQuestions((prev) =>
+        prev.map((item) =>
+          item.id === question.id
+            ? { ...item, ...(payload.question ?? { title: trimmed }) }
+            : item
+        )
+      );
+      success('Question Updated', `Updated to "${trimmed}"`);
+      cancelEditing();
     } catch (err: unknown) {
       const e = err as Error;
-      showError('Failed to delete question', e.message);
+      showError('Failed to update question', e.message);
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  const handleConfirmDeactivate = async () => {
+    if (!questionToDeactivate) return;
+
+    const token = session?.access_token;
+    if (!token) {
+      showError('Not Authenticated', 'Please sign in again to deactivate questions.');
+      return;
+    }
+
+    const { id, title } = questionToDeactivate;
+
+    try {
+      setIsDeactivating(true);
+      const res = await fetch(`/api/v1/questions/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        throw new Error(payload.error || 'Failed to deactivate question');
+      }
+
+      setAllQuestions((prev) => prev.filter((q) => q.id !== id));
+      info('Question Deactivated', `"${title}" was deactivated to protect past evaluations.`);
+      setQuestionToDeactivate(null);
+    } catch (err: unknown) {
+      const e = err as Error;
+      showError('Failed to deactivate question', e.message);
+    } finally {
+      setIsDeactivating(false);
     }
   };
 
@@ -229,30 +321,89 @@ export function QuestionBankTab({
           <div className="divide-y divide-slate-100">
             {filteredQuestions.map((q) => {
               const track = interviewTypes.find((t) => t.id === q.interview_type_id);
+              const isEditing = editingId === q.id;
+
               return (
                 <div
                   key={q.id}
                   className="py-3 flex items-center justify-between gap-4 hover:bg-slate-50/70 px-3 rounded-xl transition"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
                     <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900">{q.title}</p>
-                      <span className="text-[11px] text-slate-400">
-                        {track ? track.name : 'Interview Track'}
-                      </span>
-                    </div>
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        value={editingTitle}
+                        onChange={(e) => setEditingTitle(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleSaveEdit(q);
+                          } else if (e.key === 'Escape' && !isSavingEdit) {
+                            cancelEditing();
+                          }
+                        }}
+                        disabled={isSavingEdit}
+                        className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-50"
+                        aria-label="Edit question title"
+                      />
+                    ) : (
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 truncate">{q.title}</p>
+                        <span className="text-[11px] text-slate-400">
+                          {track ? track.name : 'Interview Track'}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteQuestion(q.id, q.title)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                      title="Delete or archive question"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isEditing ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleSaveEdit(q)}
+                          disabled={isSavingEdit || !editingTitle.trim()}
+                          className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition disabled:opacity-50"
+                          title="Save question"
+                        >
+                          {isSavingEdit ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Check className="h-4 w-4" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={cancelEditing}
+                          disabled={isSavingEdit}
+                          className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition disabled:opacity-50"
+                          title="Cancel edit"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => startEditing(q)}
+                          className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                          title="Edit question"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setQuestionToDeactivate(q)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                          title="Deactivate question"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               );
@@ -260,7 +411,21 @@ export function QuestionBankTab({
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={questionToDeactivate !== null}
+        title="Deactivate question?"
+        description={
+          questionToDeactivate
+            ? `"${questionToDeactivate.title}" will be hidden from the active question bank and grading dropdowns. Past evaluations won't be affected.`
+            : ''
+        }
+        confirmLabel="Deactivate"
+        loadingLabel="Deactivating..."
+        isLoading={isDeactivating}
+        onConfirm={handleConfirmDeactivate}
+        onCancel={() => setQuestionToDeactivate(null)}
+      />
     </div>
   );
 }
-
