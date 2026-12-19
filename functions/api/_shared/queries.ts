@@ -1,4 +1,5 @@
 import type { HistoryEvaluation } from '../../../src/lib/candidateStats';
+import type { RubricCriterion } from '../../../src/types';
 import type { getSupabaseConfig } from './env';
 import { fetchSupabaseJson } from './supabase';
 
@@ -269,6 +270,45 @@ export function deleteQuestion(
       token: params.token,
       headers: { Prefer: 'return=representation' },
       body: { is_active: false },
+    }
+  );
+}
+
+export interface UpdateRubricCriterionInput {
+  label?: string;
+  display_order?: number;
+  scale_descriptions?: Record<string, unknown>;
+}
+
+/**
+ * Updates an existing rubric criterion by ID using the caller's JWT.
+ * Requests `Prefer: return=representation` so PostgREST returns the updated row.
+ */
+export function updateRubricCriterion(
+  config: SupabaseConfig,
+  params: { token: string; id: string; input: UpdateRubricCriterionInput }
+) {
+  const qs = new URLSearchParams({
+    id: `eq.${params.id}`,
+    select: [
+      'id',
+      'interview_type_id',
+      'criterion_key',
+      'label',
+      'scale_descriptions',
+      'display_order',
+      'is_active',
+    ].join(','),
+  });
+
+  return fetchSupabaseJson<RubricCriterion[]>(
+    config,
+    `/rest/v1/rubric_criteria?${qs.toString()}`,
+    {
+      method: 'PATCH',
+      token: params.token,
+      headers: { Prefer: 'return=representation' },
+      body: params.input,
     }
   );
 }
