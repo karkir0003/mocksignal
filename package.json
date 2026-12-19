@@ -10,7 +10,7 @@
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:supabase": "vitest run src/test/supabase.test.ts",
+    "test:supabase": "vitest run src/test/shared/supabase.test.ts",
     "verify": "tsc -b && vitest run && vite build",
     "preview": "vite preview",
     "deploy": "yarn build && wrangler deploy",

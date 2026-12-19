@@ -8,7 +8,7 @@ const { mockGetSession, mockOnAuthStateChange, mockSignOut, mockFrom } = vi.hois
   mockFrom: vi.fn(),
 }));
 
-vi.mock('../lib/supabase', () => ({
+vi.mock('../../lib/supabase', () => ({
   isSupabaseConfigured: true,
   supabase: {
     auth: {
@@ -20,7 +20,7 @@ vi.mock('../lib/supabase', () => ({
   },
 }));
 
-import { AuthProvider, useAuth } from '../contexts/AuthContext';
+import { AuthProvider, useAuth } from '../../contexts/AuthContext';
 
 function TestConsumer() {
   const { session, user, profile, role, isAdmin, isInterviewer, canGrade, isLoading, refreshProfile, signOut } =

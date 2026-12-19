@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { AdminDashboardPage } from '../pages/AdminDashboardPage';
-import { ToastProvider } from '../components/common/Toast';
-import * as AuthModule from '../contexts/AuthContext';
-import { supabase } from '../lib/supabase';
+import { AdminDashboardPage } from '../../pages/AdminDashboardPage';
+import { ToastProvider } from '../../components/common/Toast';
+import * as AuthModule from '../../contexts/AuthContext';
+import { supabase } from '../../lib/supabase';
 
 const mockInterviewTypes = [
   { id: 'type-1', slug: 'dsa', name: 'DSA / LeetCode', display_order: 1 },

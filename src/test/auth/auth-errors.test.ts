@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatAuthError } from '../lib/auth-errors';
+import { formatAuthError } from '../../lib/auth-errors';
 
 describe('formatAuthError utility', () => {
   it('identifies expired OTP tokens from error code', () => {

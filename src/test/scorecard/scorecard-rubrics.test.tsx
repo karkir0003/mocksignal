@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { PublicScorecardPage, resolveTrackCriteriaMap } from '../pages/PublicScorecardPage';
-import { ToastProvider } from '../components/common/Toast';
-import * as AuthModule from '../contexts/AuthContext';
-import { supabase } from '../lib/supabase';
+import { PublicScorecardPage, resolveTrackCriteriaMap } from '../../pages/PublicScorecardPage';
+import { ToastProvider } from '../../components/common/Toast';
+import * as AuthModule from '../../contexts/AuthContext';
+import { supabase } from '../../lib/supabase';
 
 const mockScorecardData = {
   id: 'eval-123',

@@ -6,7 +6,7 @@ import {
   extractUniqueCandidates,
   filterEvaluations,
   formatInterviewDate,
-} from '../lib/candidateStats';
+} from '../../lib/candidateStats';
 
 const makeEval = (
   overrides: Partial<HistoryEvaluation> & { id: string; candidate_id: string }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { FeedbackMarkdown } from '../components/common/FeedbackMarkdown';
+import { FeedbackMarkdown } from '../../components/common/FeedbackMarkdown';
 
 describe('FeedbackMarkdown Component', () => {
   it('renders rich markdown content with bold and lists', () => {

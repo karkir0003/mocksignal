@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { PublicScorecardPage } from '../pages/PublicScorecardPage';
-import { HomePage } from '../pages/HomePage';
-import * as AuthModule from '../contexts/AuthContext';
-import * as AnalyticsModule from '../lib/analytics';
-import { ToastProvider } from '../components/common/Toast';
+import { PublicScorecardPage } from '../../pages/PublicScorecardPage';
+import { HomePage } from '../../pages/HomePage';
+import * as AuthModule from '../../contexts/AuthContext';
+import * as AnalyticsModule from '../../lib/analytics';
+import { ToastProvider } from '../../components/common/Toast';
 
 const mockScorecardData = {
   id: 'eval-123',

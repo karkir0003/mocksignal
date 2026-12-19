@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { DevQuickLogin, isDevLoginEnabled } from '../components/auth/DevQuickLogin';
+import { DevQuickLogin, isDevLoginEnabled } from '../../components/auth/DevQuickLogin';
 
 describe('DevQuickLogin Component', () => {
   it('enables quick-login in dev mode or when VITE_ENABLE_DEV_LOGIN is true', () => {

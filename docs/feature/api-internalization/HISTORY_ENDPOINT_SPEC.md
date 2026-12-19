@@ -77,4 +77,4 @@ No request body and no identity query parameters.
   - `200` with `{ evaluations }`, `Cache-Control: private, no-store`, `Server-Timing: db_history;dur=`
   - Empty result returns `200` with `{ evaluations: [] }`
   - Query params like `?candidate_id=other` or `?email=other@example.com` are ignored (still queries only the authenticated user's email/ID)
-- **`src/test/candidate-history.test.tsx`** — Update fetch mock to return `{ evaluations: [...] }` from `/api/v1/history` and assert `supabase.from` / `supabase.rpc` are not called.
+- **`src/test/history/candidate-history.test.tsx`** — Update fetch mock to return `{ evaluations: [...] }` from `/api/v1/history` and assert `supabase.from` / `supabase.rpc` are not called.

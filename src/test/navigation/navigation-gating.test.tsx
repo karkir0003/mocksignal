@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { Navbar } from '../components/layout/Navbar';
-import { HomePage } from '../pages/HomePage';
-import * as AuthModule from '../contexts/AuthContext';
+import { Navbar } from '../../components/layout/Navbar';
+import { HomePage } from '../../pages/HomePage';
+import * as AuthModule from '../../contexts/AuthContext';
 
 describe('Role-Based Navigation Gating (Navbar)', () => {
   it('renders only Public brand and Sign In for unauthenticated visitors', () => {

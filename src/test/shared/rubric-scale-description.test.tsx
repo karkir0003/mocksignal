@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeRubricScale, isValidScaleValue } from '../components/common/RubricScaleDescription';
+import { normalizeRubricScale, isValidScaleValue } from '../../components/common/RubricScaleDescription';
 
 describe('RubricScaleDescription normalization & validation', () => {
   it('handles structured { description, example } object format cleanly', () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchApi, parseServerTiming } from '../lib/apiClient';
+import { fetchApi, parseServerTiming } from '../../lib/apiClient';
 
 describe('API Client Telemetry & Server-Timing Parser', () => {
   beforeEach(() => {
