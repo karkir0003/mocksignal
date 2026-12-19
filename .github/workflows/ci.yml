@@ -22,7 +22,7 @@ jobs:
       app: ${{ steps.filter.outputs.app }}
       migrations: ${{ steps.filter.outputs.migrations }}
     steps:
-      # As per https://github.com/dorny/paths-filter, we need the checkout action to 
+      # As per https://github.com/dorny/paths-filter, we need the checkout action to
       # run before running path filter for push/merge to main case
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -66,7 +66,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: 'yarn'
 
       - name: Install dependencies
@@ -122,6 +122,9 @@ jobs:
         uses: supabase/setup-cli@v3
         with:
           version: latest
+
+      - name: Ensure Local Signing Key
+        run: node supabase/scripts/ensure-signing-key.mjs
 
       - name: Start Ephemeral Local Supabase Stack
         run: supabase start

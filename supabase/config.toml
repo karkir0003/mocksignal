@@ -142,6 +142,7 @@ max_indexes = 5
 
 [auth]
 enabled = true
+signing_keys_path = "./signing_keys.json"
 # The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
 # in emails.
 site_url = "http://localhost:5173"

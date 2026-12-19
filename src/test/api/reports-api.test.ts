@@ -1,6 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { apiApp } from '../../../functions/api/app';
 import type { WorkerApiEnv } from '../../../functions/api/_shared/env';
+import {
+  createSyntheticJwksFixture,
+  jwksJsonResponse,
+  type SyntheticJwksFixture,
+} from './_shared/jwks-test-helper';
 
 const VALID_EVAL_ID = '00000000-0000-0000-0000-000000000101';
 const VALID_PUBLIC_TOKEN = '00000000-0000-0000-0000-000000000201';
@@ -10,87 +15,99 @@ interface ReportsTestEnv extends WorkerApiEnv {
   RESEND_FROM_EMAIL?: string;
 }
 
-const baseEnv: ReportsTestEnv = {
-  SUPABASE_URL: 'https://example.supabase.co',
-  SUPABASE_ANON_KEY: 'test-anon-key',
-};
-
-function mockReportDependencies(options: {
-  role?: 'admin' | 'interviewer' | 'candidate';
-  evalResponse?: Response | Error;
-  resendResponse?: Response | Error;
-}) {
-  const role = options.role ?? 'admin';
-
-  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-
-    if (url.endsWith('/auth/v1/user')) {
-      return new Response(JSON.stringify({ id: 'user-1', email: `${role}@example.com` }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    if (url.includes('/rest/v1/profiles')) {
-      return new Response(
-        JSON.stringify([
-          {
-            id: 'user-1',
-            email: `${role}@example.com`,
-            role,
-            created_at: '2026-01-01T00:00:00Z',
-          },
-        ]),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-
-    if (url.includes('/rest/v1/evaluations')) {
-      if (options.evalResponse instanceof Error) {
-        throw options.evalResponse;
-      }
-      return (
-        options.evalResponse ??
-        new Response(
-          JSON.stringify([
-            {
-              id: VALID_EVAL_ID,
-              public_token: VALID_PUBLIC_TOKEN,
-              interview_type_name: 'LLD Coding',
-              question_title: 'Splitwise',
-              candidates: {
-                email: 'alex@example.com',
-                full_name: 'Alex Rivera',
-              },
-            },
-          ]),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        )
-      );
-    }
-
-    if (url === 'https://api.resend.com/emails') {
-      if (options.resendResponse instanceof Error) {
-        throw options.resendResponse;
-      }
-      return (
-        options.resendResponse ??
-        new Response(JSON.stringify({ id: 'email-123' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      );
-    }
-
-    throw new Error(`Unexpected fetch URL: ${url}`);
-  });
-}
-
 describe('POST /api/v1/reports', () => {
+  let jwks: SyntheticJwksFixture;
+  let baseEnv: ReportsTestEnv;
+
+  beforeAll(async () => {
+    jwks = await createSyntheticJwksFixture('reports-kid');
+    baseEnv = {
+      SUPABASE_URL: jwks.supabaseUrl,
+      SUPABASE_ANON_KEY: 'test-anon-key',
+    };
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
+
+  afterAll(() => {
+    vi.restoreAllMocks();
+  });
+
+  function mockReportDependencies(options: {
+    role?: 'admin' | 'interviewer' | 'candidate';
+    evalResponse?: Response | Error;
+    resendResponse?: Response | Error;
+  }) {
+    const role = options.role ?? 'admin';
+
+    return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
+
+      if (url === jwks.jwksUrl) {
+        return jwksJsonResponse(jwks);
+      }
+
+      if (url.includes('/rest/v1/profiles')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'user-1',
+              email: `${role}@example.com`,
+              role,
+              created_at: '2026-01-01T00:00:00Z',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (url.includes('/rest/v1/evaluations')) {
+        if (options.evalResponse instanceof Error) {
+          throw options.evalResponse;
+        }
+        return (
+          options.evalResponse ??
+          new Response(
+            JSON.stringify([
+              {
+                id: VALID_EVAL_ID,
+                public_token: VALID_PUBLIC_TOKEN,
+                interview_type_name: 'LLD Coding',
+                question_title: 'Splitwise',
+                candidates: {
+                  email: 'alex@example.com',
+                  full_name: 'Alex Rivera',
+                },
+              },
+            ]),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+
+      if (url === 'https://api.resend.com/emails') {
+        if (options.resendResponse instanceof Error) {
+          throw options.resendResponse;
+        }
+        return (
+          options.resendResponse ??
+          new Response(JSON.stringify({ id: 'email-123' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        );
+      }
+
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+  }
 
   it('rejects unauthenticated requests with 401 and WWW-Authenticate header', async () => {
     const res = await apiApp.request('/api/v1/reports', { method: 'POST' }, baseEnv);
@@ -98,15 +115,36 @@ describe('POST /api/v1/reports', () => {
     expect(res.headers.get('WWW-Authenticate')).toBe('Bearer');
   });
 
-  it('rejects candidate role with 403 before querying evaluations', async () => {
-    const fetchSpy = mockReportDependencies({ role: 'candidate' });
+  it('rejects invalid Bearer tokens with 401 and WWW-Authenticate header', async () => {
+    mockReportDependencies({ role: 'admin' });
 
     const res = await apiApp.request(
       '/api/v1/reports',
       {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer candidate-token',
+          Authorization: 'Bearer invalid-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ evaluationId: VALID_EVAL_ID }),
+      },
+      baseEnv
+    );
+
+    expect(res.status).toBe(401);
+    expect(res.headers.get('WWW-Authenticate')).toBe('Bearer');
+  });
+
+  it('rejects candidate role with 403 before querying evaluations', async () => {
+    const fetchSpy = mockReportDependencies({ role: 'candidate' });
+    const auth = await jwks.signBearerToken({ email: 'candidate@example.com' });
+
+    const res = await apiApp.request(
+      '/api/v1/reports',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: auth,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ evaluationId: VALID_EVAL_ID }),
@@ -122,13 +160,14 @@ describe('POST /api/v1/reports', () => {
 
   it('returns 400 on malformed JSON or missing/invalid evaluationId', async () => {
     mockReportDependencies({ role: 'admin' });
+    const auth = await jwks.signBearerToken({ email: 'admin@example.com' });
 
     const badJsonRes = await apiApp.request(
       '/api/v1/reports',
       {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer admin-token',
+          Authorization: auth,
           'Content-Type': 'application/json',
         },
         body: '{invalid-json',
@@ -142,7 +181,7 @@ describe('POST /api/v1/reports', () => {
       {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer admin-token',
+          Authorization: auth,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ evaluationId: 'not-a-uuid' }),
@@ -153,6 +192,8 @@ describe('POST /api/v1/reports', () => {
   });
 
   it('returns 404 when evaluation is not found and 502 on PostgREST error', async () => {
+    const auth = await jwks.signBearerToken({ email: 'admin@example.com' });
+
     mockReportDependencies({
       role: 'admin',
       evalResponse: new Response(JSON.stringify([]), {
@@ -166,7 +207,7 @@ describe('POST /api/v1/reports', () => {
       {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer admin-token',
+          Authorization: auth,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ evaluationId: VALID_EVAL_ID }),
@@ -186,7 +227,7 @@ describe('POST /api/v1/reports', () => {
       {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer admin-token',
+          Authorization: auth,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ evaluationId: VALID_EVAL_ID }),
@@ -197,6 +238,8 @@ describe('POST /api/v1/reports', () => {
   });
 
   it('returns 422 when evaluation record has no candidate email', async () => {
+    const auth = await jwks.signBearerToken({ email: 'admin@example.com' });
+
     mockReportDependencies({
       role: 'admin',
       evalResponse: new Response(
@@ -218,7 +261,7 @@ describe('POST /api/v1/reports', () => {
       {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer admin-token',
+          Authorization: auth,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ evaluationId: VALID_EVAL_ID }),
@@ -233,13 +276,14 @@ describe('POST /api/v1/reports', () => {
     'allows %s role to simulate report from DB record when RESEND_API_KEY is unset',
     async (role) => {
       mockReportDependencies({ role: role as 'admin' | 'interviewer' });
+      const auth = await jwks.signBearerToken({ email: `${role}@example.com` });
 
       const res = await apiApp.request(
         '/api/v1/reports',
         {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${role}-token`,
+            Authorization: auth,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
@@ -285,13 +329,14 @@ describe('POST /api/v1/reports', () => {
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       ),
     });
+    const auth = await jwks.signBearerToken({ email: 'admin@example.com' });
 
     const res = await apiApp.request(
       '/api/v1/reports',
       {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer admin-token',
+          Authorization: auth,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ evaluationId: VALID_EVAL_ID }),
@@ -320,13 +365,14 @@ describe('POST /api/v1/reports', () => {
       role: 'admin',
       resendResponse: new Response('Internal Resend token abc leaked', { status: 500 }),
     });
+    const auth = await jwks.signBearerToken({ email: 'admin@example.com' });
 
     const res = await apiApp.request(
       '/api/v1/reports',
       {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer admin-token',
+          Authorization: auth,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ evaluationId: VALID_EVAL_ID }),
