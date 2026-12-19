@@ -3,8 +3,10 @@
 import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import { ensureSigningKey } from './ensure-signing-key.mjs';
 
 const skipSnapshot = process.argv.includes('--no-snapshot') || process.argv.includes('--skip-snapshot');
+const rotateSigningKey = process.argv.includes('--rotate-signing-key');
 
 // -------------------------------------------------------------
 // Step 1: Capture latest production data snapshot
@@ -24,6 +26,20 @@ if (!skipSnapshot) {
     console.log('ℹ️  No cached seed file found; creating clean database baseline.');
     fs.writeFileSync(path.resolve('supabase/seed.sql'), '-- Baseline seed fallback\n', 'utf-8');
   }
+}
+
+// -------------------------------------------------------------
+// Step 1.5: Ensure local ES256 (P-256) signing key exists
+// -------------------------------------------------------------
+try {
+  ensureSigningKey({ rotate: rotateSigningKey });
+} catch (err) {
+  console.error('\n❌ Failed to ensure local ES256 signing key.');
+  console.error(err instanceof Error ? err.message : String(err));
+  console.error(
+    '👉 Run `supabase gen signing-key --algorithm ES256` and save as a JSON array to `supabase/signing_keys.json`.'
+  );
+  process.exit(1);
 }
 
 // -------------------------------------------------------------

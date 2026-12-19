@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { apiApp } from '../../../functions/api/app';
 import type { WorkerApiEnv } from '../../../functions/api/_shared/env';
-
-const testEnv: WorkerApiEnv = {
-  SUPABASE_URL: 'https://example.supabase.co',
-  SUPABASE_ANON_KEY: 'test-anon-key',
-};
+import {
+  createSyntheticJwksFixture,
+  jwksJsonResponse,
+  type SyntheticJwksFixture,
+} from './_shared/jwks-test-helper';
 
 const sampleEvaluations = [
   {
@@ -54,71 +54,81 @@ const sampleEvaluations = [
   },
 ];
 
-function mockSupabaseResponses(options: {
-  userResponse?: Response | Error;
-  profileResponse?: Response | Error;
-  evaluationsResponse?: Response | Error;
-}) {
-  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-
-    if (url.endsWith('/auth/v1/user')) {
-      if (options.userResponse instanceof Error) {
-        throw options.userResponse;
-      }
-      return (
-        options.userResponse ??
-        new Response(JSON.stringify({ id: 'user-1', email: 'candidate@example.com' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      );
-    }
-
-    if (url.includes('/rest/v1/profiles')) {
-      if (options.profileResponse instanceof Error) {
-        throw options.profileResponse;
-      }
-      return (
-        options.profileResponse ??
-        new Response(
-          JSON.stringify([
-            {
-              id: 'user-1',
-              email: 'candidate@example.com',
-              role: 'candidate',
-              created_at: '2026-01-01T00:00:00Z',
-            },
-          ]),
-          {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          },
-        )
-      );
-    }
-
-    if (url.includes('/rest/v1/evaluations')) {
-      if (options.evaluationsResponse instanceof Error) {
-        throw options.evaluationsResponse;
-      }
-      return (
-        options.evaluationsResponse ??
-        new Response(JSON.stringify(sampleEvaluations), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      );
-    }
-
-    throw new Error(`Unexpected fetch URL: ${url}`);
-  });
-}
-
 describe('GET /api/v1/history', () => {
+  let jwks: SyntheticJwksFixture;
+  let testEnv: WorkerApiEnv;
+
+  beforeAll(async () => {
+    jwks = await createSyntheticJwksFixture('history-kid');
+    testEnv = {
+      SUPABASE_URL: jwks.supabaseUrl,
+      SUPABASE_ANON_KEY: 'test-anon-key',
+    };
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
+
+  afterAll(() => {
+    vi.restoreAllMocks();
+  });
+
+  function mockSupabaseResponses(options: {
+    profileResponse?: Response | Error;
+    evaluationsResponse?: Response | Error;
+  }) {
+    return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
+
+      if (url === jwks.jwksUrl) {
+        return jwksJsonResponse(jwks);
+      }
+
+      if (url.includes('/rest/v1/profiles')) {
+        if (options.profileResponse instanceof Error) {
+          throw options.profileResponse;
+        }
+        return (
+          options.profileResponse ??
+          new Response(
+            JSON.stringify([
+              {
+                id: 'user-1',
+                email: 'candidate@example.com',
+                role: 'candidate',
+                created_at: '2026-01-01T00:00:00Z',
+              },
+            ]),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            },
+          )
+        );
+      }
+
+      if (url.includes('/rest/v1/evaluations')) {
+        if (options.evaluationsResponse instanceof Error) {
+          throw options.evaluationsResponse;
+        }
+        return (
+          options.evaluationsResponse ??
+          new Response(JSON.stringify(sampleEvaluations), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        );
+      }
+
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+  }
 
   it('returns 401 when Authorization header is missing or malformed', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
@@ -142,56 +152,52 @@ describe('GET /api/v1/history', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('returns 401 when Supabase rejects the Bearer token', async () => {
-    mockSupabaseResponses({
-      userResponse: new Response(JSON.stringify({ msg: 'Invalid JWT' }), { status: 401 }),
-    });
+  it('returns 401 when Bearer token is malformed or expired', async () => {
+    mockSupabaseResponses({});
 
-    const res = await apiApp.request(
+    const badRes = await apiApp.request(
       '/api/v1/history',
       { headers: { Authorization: 'Bearer bad-token' } },
       testEnv,
     );
-    expect(res.status).toBe(401);
-    expect(res.headers.get('WWW-Authenticate')).toBe('Bearer');
-  });
+    expect(badRes.status).toBe(401);
+    expect(badRes.headers.get('WWW-Authenticate')).toBe('Bearer');
 
-  it('returns 502 when upstream Supabase Auth service returns a 5xx and 403 when auth rejects with 403', async () => {
-    mockSupabaseResponses({
-      userResponse: new Response('Service Unavailable', { status: 503 }),
+    const expiredAuth = await jwks.signBearerToken({
+      sub: 'user-1',
+      email: 'candidate@example.com',
+      exp: '1s',
     });
+    await new Promise((r) => setTimeout(r, 1100));
 
-    const outageRes = await apiApp.request(
+    const expiredRes = await apiApp.request(
       '/api/v1/history',
-      { headers: { Authorization: 'Bearer valid-token' } },
+      { headers: { Authorization: expiredAuth } },
       testEnv,
     );
-    expect(outageRes.status).toBe(502);
-
-    vi.restoreAllMocks();
-    mockSupabaseResponses({
-      userResponse: new Response(JSON.stringify({ msg: 'User is banned' }), { status: 403 }),
-    });
-
-    const forbiddenRes = await apiApp.request(
-      '/api/v1/history',
-      { headers: { Authorization: 'Bearer banned-user-token' } },
-      testEnv,
-    );
-    expect(forbiddenRes.status).toBe(403);
-    expect(forbiddenRes.headers.get('WWW-Authenticate')).toBeNull();
+    expect(expiredRes.status).toBe(401);
+    expect(expiredRes.headers.get('WWW-Authenticate')).toBe('Bearer');
   });
 
   it('returns 500 when Supabase env configuration is missing', async () => {
+    const auth = await jwks.signBearerToken({
+      sub: 'user-1',
+      email: 'candidate@example.com',
+    });
     const res = await apiApp.request(
       '/api/v1/history',
-      { headers: { Authorization: 'Bearer valid-token' } },
+      { headers: { Authorization: auth } },
       {},
     );
     expect(res.status).toBe(500);
   });
 
   it('fails closed with 502 on evaluations PostgREST HTTP failure and 500 on network error', async () => {
+    const auth = await jwks.signBearerToken({
+      sub: 'user-1',
+      email: 'candidate@example.com',
+    });
+
     mockSupabaseResponses({
       profileResponse: new Response(
         JSON.stringify([
@@ -209,7 +215,7 @@ describe('GET /api/v1/history', () => {
 
     const httpFailRes = await apiApp.request(
       '/api/v1/history',
-      { headers: { Authorization: 'Bearer valid-token' } },
+      { headers: { Authorization: auth } },
       testEnv,
     );
     expect(httpFailRes.status).toBe(502);
@@ -232,13 +238,18 @@ describe('GET /api/v1/history', () => {
 
     const networkFailRes = await apiApp.request(
       '/api/v1/history',
-      { headers: { Authorization: 'Bearer valid-token' } },
+      { headers: { Authorization: auth } },
       testEnv,
     );
     expect(networkFailRes.status).toBe(500);
   });
 
   it('fails closed with 403 when profile row is missing', async () => {
+    const auth = await jwks.signBearerToken({
+      sub: 'user-1',
+      email: 'candidate@example.com',
+    });
+
     mockSupabaseResponses({
       profileResponse: new Response(JSON.stringify([]), {
         status: 200,
@@ -248,18 +259,19 @@ describe('GET /api/v1/history', () => {
 
     const res = await apiApp.request(
       '/api/v1/history',
-      { headers: { Authorization: 'Bearer valid-token' } },
+      { headers: { Authorization: auth } },
       testEnv,
     );
     expect(res.status).toBe(403);
   });
 
   it('fails closed with 403 when verified user has no email', async () => {
+    const auth = await jwks.signBearerToken({
+      sub: 'user-1',
+      email: '',
+    });
+
     mockSupabaseResponses({
-      userResponse: new Response(JSON.stringify({ id: 'user-1', email: null }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
       profileResponse: new Response(
         JSON.stringify([
           {
@@ -275,7 +287,7 @@ describe('GET /api/v1/history', () => {
 
     const res = await apiApp.request(
       '/api/v1/history',
-      { headers: { Authorization: 'Bearer valid-token' } },
+      { headers: { Authorization: auth } },
       testEnv,
     );
     expect(res.status).toBe(403);
@@ -289,6 +301,11 @@ describe('GET /api/v1/history', () => {
   ])(
     'returns 200 with evaluations (empty or populated), Cache-Control: private, no-store, and Server-Timing for $role',
     async ({ role }) => {
+      const auth = await jwks.signBearerToken({
+        sub: 'user-1',
+        email: 'user@example.com',
+      });
+
       mockSupabaseResponses({
         profileResponse: new Response(
           JSON.stringify([
@@ -305,7 +322,7 @@ describe('GET /api/v1/history', () => {
 
       const res = await apiApp.request(
         '/api/v1/history',
-        { headers: { Authorization: 'Bearer valid-token' } },
+        { headers: { Authorization: auth } },
         testEnv,
       );
 
@@ -322,6 +339,11 @@ describe('GET /api/v1/history', () => {
   );
 
   it('returns 200 with empty evaluations array when no matches', async () => {
+    const auth = await jwks.signBearerToken({
+      sub: 'user-1',
+      email: 'candidate@example.com',
+    });
+
     mockSupabaseResponses({
       evaluationsResponse: new Response(JSON.stringify([]), {
         status: 200,
@@ -342,7 +364,7 @@ describe('GET /api/v1/history', () => {
 
     const res = await apiApp.request(
       '/api/v1/history',
-      { headers: { Authorization: 'Bearer valid-token' } },
+      { headers: { Authorization: auth } },
       testEnv,
     );
 
@@ -352,6 +374,11 @@ describe('GET /api/v1/history', () => {
   });
 
   it('ignores query params like ?candidate_id=other or ?email=other', async () => {
+    const auth = await jwks.signBearerToken({
+      sub: 'user-1',
+      email: 'candidate@example.com',
+    });
+
     mockSupabaseResponses({
       profileResponse: new Response(
         JSON.stringify([
@@ -370,13 +397,12 @@ describe('GET /api/v1/history', () => {
 
     const res = await apiApp.request(
       '/api/v1/history?candidate_id=other-user&email=other@example.com',
-      { headers: { Authorization: 'Bearer valid-token' } },
+      { headers: { Authorization: auth } },
       testEnv,
     );
 
     expect(res.status).toBe(200);
 
-    // Verify the evaluations query used the authenticated user's email (not query params)
     const evaluationsCall = fetchSpy.mock.calls.find((call) =>
       String(call[0]).includes('/rest/v1/evaluations'),
     );

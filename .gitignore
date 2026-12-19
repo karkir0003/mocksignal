@@ -69,4 +69,5 @@ Thumbs.db
 # Supabase local snapshots & CLI temp state
 supabase/seed.sql
 supabase/.temp/
+supabase/signing_keys.json
 

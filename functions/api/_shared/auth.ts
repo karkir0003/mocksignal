@@ -1,3 +1,4 @@
+import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 import { createMiddleware } from 'hono/factory';
 import { wrapTime } from 'hono/timing';
 import type { Profile, UserRole } from '../../../src/types';
@@ -34,6 +35,51 @@ export type AuthVerificationResult =
 
 const VALID_ROLES: ReadonlySet<string> = new Set(['admin', 'interviewer', 'candidate']);
 
+type RemoteJwks = ReturnType<typeof createRemoteJWKSet>;
+const jwksCache = new Map<string, RemoteJwks>();
+
+function getJwks(supabaseUrl: string): RemoteJwks {
+  const normalizedUrl = supabaseUrl.replace(/\/+$/, '');
+  const jwksUrl = `${normalizedUrl}/auth/v1/.well-known/jwks.json`;
+
+  let jwks = jwksCache.get(jwksUrl);
+  if (!jwks) {
+    jwks = createRemoteJWKSet(new URL(jwksUrl));
+    jwksCache.set(jwksUrl, jwks);
+  }
+  return jwks;
+}
+
+interface VerifiedJwtIdentity {
+  sub: string;
+  email?: string;
+}
+
+async function verifyJwtLocally(
+  token: string,
+  supabaseUrl: string,
+  audience = 'authenticated'
+): Promise<VerifiedJwtIdentity | null> {
+  const normalizedUrl = supabaseUrl.replace(/\/+$/, '');
+  const jwks = getJwks(normalizedUrl);
+
+  const { payload } = await jwtVerify(token, jwks, {
+    algorithms: ['ES256'],
+    issuer: `${normalizedUrl}/auth/v1`,
+    audience,
+  });
+
+  const jwtPayload = payload as JWTPayload & { email?: unknown };
+  if (typeof jwtPayload.sub !== 'string' || jwtPayload.sub.length === 0) {
+    return null;
+  }
+
+  return {
+    sub: jwtPayload.sub,
+    email: typeof jwtPayload.email === 'string' ? jwtPayload.email : undefined,
+  };
+}
+
 /**
  * Computes tiered role capabilities (ADMIN > INTERVIEWER > CANDIDATE).
  */
@@ -46,7 +92,7 @@ export function computeCapabilities(role: UserRole): UserCapabilities {
 }
 
 /**
- * Verifies the caller's Supabase Bearer JWT and loads their profile row fail-closed.
+ * Verifies the caller's Supabase Bearer JWT locally via JWKS and loads their profile row in fail-closed manner
  */
 export async function verifyBearerAuth(
   request: Request,
@@ -80,46 +126,31 @@ export async function verifyBearerAuth(
   }
 
   try {
-    const userRes = await fetch(`${config.supabaseUrl}/auth/v1/user`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        apikey: config.supabaseAnonKey,
-      },
-    });
+    const audience =
+      (env as WorkerApiEnv & { SUPABASE_JWT_AUDIENCE?: string }).SUPABASE_JWT_AUDIENCE ??
+      'authenticated';
 
-    if (!userRes.ok) {
-      if (userRes.status === 401) {
-        return {
-          ok: false,
-          status: 401,
-          error: 'Unauthorized: invalid Supabase token',
-        };
-      }
-      if (userRes.status === 403) {
-        return {
-          ok: false,
-          status: 403,
-          error: 'Forbidden: user account is not permitted',
-        };
-      }
-      return {
-        ok: false,
-        status: 502,
-        error: 'Upstream authentication service error',
-      };
-    }
-
-    const userData = (await userRes.json()) as { id?: string; email?: string };
-    if (!userData?.id) {
+    let identity: VerifiedJwtIdentity | null;
+    try {
+      identity = await verifyJwtLocally(token, config.supabaseUrl, audience);
+    } catch {
       return {
         ok: false,
         status: 401,
-        error: 'Unauthorized: invalid user payload',
+        error: 'Unauthorized: Invalid authentication token',
+      };
+    }
+
+    if (!identity) {
+      return {
+        ok: false,
+        status: 401,
+        error: 'Unauthorized: Invalid user payload',
       };
     }
 
     const profileRes = await fetch(
-      `${config.supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(userData.id)}&select=id,email,role,created_at`,
+      `${config.supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(identity.sub)}&select=id,email,role,created_at`,
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -159,8 +190,8 @@ export async function verifyBearerAuth(
       context: {
         token,
         user: {
-          id: userData.id,
-          email: (userData.email || profile.email || '').toLowerCase().trim(),
+          id: identity.sub,
+          email: (identity.email || profile.email || '').toLowerCase().trim(),
         },
         profile,
         capabilities: computeCapabilities(profile.role),

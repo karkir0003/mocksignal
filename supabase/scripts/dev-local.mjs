@@ -3,10 +3,12 @@
 import { execSync, spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import { ensureSigningKey } from './ensure-signing-key.mjs';
 
 const skipSnapshot = process.argv.includes('--no-snapshot') || process.argv.includes('--skip-snapshot');
 const skipReset = process.argv.includes('--skip-reset');
 const useLiveEmail = process.argv.includes('--live-email');
+const rotateSigningKey = process.argv.includes('--rotate-signing-key');
 
 console.log('🔍 Checking local Supabase status...');
 
@@ -15,6 +17,24 @@ try {
   execSync('supabase status', { stdio: 'ignore' });
   isRunning = true;
 } catch {
+  isRunning = false;
+}
+
+let regeneratedKey = false;
+try {
+  regeneratedKey = ensureSigningKey({ rotate: rotateSigningKey });
+} catch (err) {
+  console.error('\n❌ Failed to generate local ES256 signing key.');
+  console.error(err instanceof Error ? err.message : String(err));
+  console.error(
+    '👉 Run `supabase gen signing-key --algorithm ES256` and save as a JSON array to `supabase/signing_keys.json`.'
+  );
+  process.exit(1);
+}
+
+if (isRunning && regeneratedKey) {
+  console.log('♻️  Signing key rotated while Supabase was running; restarting to load new JWKS...');
+  execSync('supabase stop', { stdio: 'inherit' });
   isRunning = false;
 }
 
@@ -105,4 +125,3 @@ const vite = spawn('npx vite', { stdio: 'inherit', shell: true, env: devEnv });
 vite.on('exit', (code) => {
   process.exit(code ?? 0);
 });
-
