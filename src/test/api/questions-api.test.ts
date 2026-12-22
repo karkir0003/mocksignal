@@ -416,7 +416,7 @@ describe('questions API', () => {
         {
           token: expect.any(String),
           id: QUESTION_UUID,
-          input: { is_active: true },
+          input: { is_active: true, title: 'Rate Limiter' },
         }
       );
       expect(await res.json()).toEqual({ question: reactivated });

@@ -113,18 +113,21 @@ export interface Database {
           interview_type_id: string;
           title: string;
           is_active: boolean;
+          created_by: string | null;
         };
         Insert: {
           id?: string;
           interview_type_id: string;
           title: string;
           is_active?: boolean;
+          created_by?: string | null;
         };
         Update: {
           id?: string;
           interview_type_id?: string;
           title?: string;
           is_active?: boolean;
+          created_by?: string | null;
         };
         Relationships: [];
       };

@@ -286,6 +286,7 @@ export function AdminDashboardPage() {
           setAllQuestions={setAllQuestions}
           onEvaluationPublished={fetchReferenceData}
           onRefreshQuestions={refreshQuestions}
+          canSaveToBank={isAdmin}
           copyPastLink={copyPastLink}
           copiedTokenId={copiedTokenId}
         />

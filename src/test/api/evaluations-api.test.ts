@@ -731,27 +731,51 @@ describe('evaluations API', () => {
       expect(res.status).toBe(201);
     });
 
-    it('returns 403 when interviewer submits a custom question (question_id is null)', async () => {
-      const fetchSpy = mockSupabaseResponses({
-        profileResponse: profileWithRole('interviewer'),
-      });
+    it('allows interviewer to submit a custom question without saving it to the bank', async () => {
+      const fetchSpy = mockSupabaseResponses({ profileResponse: profileWithRole('interviewer') });
 
       const res = await postJson(
-        {
-          ...validPayload,
-          question_id: null,
-          question_title: 'Custom Prompt',
-          save_question_to_bank: false,
-        },
+        { ...validPayload, question_title: 'Custom Prompt', save_question_to_bank: false },
         'interviewer',
       );
-      expect(res.status).toBe(403);
-      expect(await res.json()).toEqual({
-        error: 'Only admins can submit evaluations with a custom question',
+      expect(res.status).toBe(201);
+
+      const rpcCall = fetchSpy.mock.calls.find((call) =>
+        String(call[0]).includes('/rpc/submit_evaluation'),
+      );
+      expect(JSON.parse(String((rpcCall?.[1] as RequestInit).body))).toMatchObject({
+        p_question_id: null,
+        p_question_title: 'Custom Prompt',
+        p_save_question_to_bank: false,
       });
+    });
+
+    it.each([
+      [
+        'saving a question to the bank',
+        { save_question_to_bank: true },
+        'Only admins can save questions to the question bank',
+      ],
+      [
+        'grading themselves',
+        { save_question_to_bank: false, candidate_email: ' Interviewer@Example.com ' },
+        'You cannot submit an evaluation for yourself',
+      ],
+    ])('returns 403 for an interviewer %s', async (_label, overrides, error) => {
+      const fetchSpy = mockSupabaseResponses({ profileResponse: profileWithRole('interviewer') });
+
+      const res = await postJson({ ...validPayload, ...overrides }, 'interviewer');
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error });
       expect(
         fetchSpy.mock.calls.some((call) => String(call[0]).includes('/rpc/submit_evaluation')),
       ).toBe(false);
+    });
+
+    it('lets admins submit a test evaluation for themselves', async () => {
+      mockSupabaseResponses({ profileResponse: profileWithRole('admin') });
+      const res = await postJson({ ...validPayload, candidate_email: 'admin@example.com' });
+      expect(res.status).toBe(201);
     });
 
     it('returns 400 on invalid JSON body', async () => {

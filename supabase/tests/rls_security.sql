@@ -348,7 +348,7 @@ BEGIN
       END IF;
     END LOOP;
 
-    -- TEST 5: Custom question NOT saved to bank leaves question_id NULL
+    -- TEST 5: Custom question NOT saved to bank is stored inactive and attributed to the caller
     v_result := public.submit_evaluation(
       v_test_email,
       'Updated Name',
@@ -362,8 +362,10 @@ BEGIN
       v_valid_scores
     );
 
-    IF (v_result ->> 'question_id') IS NOT NULL OR (v_result ->> 'question_created')::boolean IS DISTINCT FROM false THEN
-      RAISE EXCEPTION 'RPC TEST FAILED: Expected null question_id and question_created = false, got %', v_result;
+    SELECT COUNT(*) INTO v_count FROM public.questions
+    WHERE id = (v_result ->> 'question_id')::uuid AND is_active = false AND created_by = v_admin_id;
+    IF v_count <> 1 OR (v_result ->> 'question_created')::boolean IS DISTINCT FROM false THEN
+      RAISE EXCEPTION 'RPC TEST FAILED: Expected an inactive question created by the caller, got %', v_result;
     END IF;
 
     -- TEST 6: Question from wrong interview_type_id rejected with 22023
@@ -577,4 +579,136 @@ BEGIN
   END;
 
   RAISE NOTICE 'SUCCESS: All public.questions write RLS assertions passed!';
+END $$;
+-- ==============================================================================
+-- Interviewer Custom Question Rules (public.submit_evaluation, #124)
+-- ==============================================================================
+-- profiles_role_check does not allow 'interviewer' until #24, so the constraint is dropped inside
+-- a rolled-back subtransaction to exercise the rules with a real interviewer profile.
+DO $$
+DECLARE
+  v_admin_id        uuid;
+  v_interviewer_id  uuid;
+  v_interviewer_email text;
+  v_track_id        uuid;
+  v_scores          jsonb;
+  v_result          jsonb;
+  v_question_id     uuid;
+  v_count           int;
+  v_name            text;
+  v_errcode         text;
+  v_title           text := 'Interviewer Test Prompt 9999';
+  v_email           text := 'interviewer-rpc-test@example.com';
+BEGIN
+  SELECT id INTO v_admin_id FROM public.profiles WHERE role = 'admin' LIMIT 1;
+  SELECT id, email INTO v_interviewer_id, v_interviewer_email
+  FROM public.profiles WHERE role = 'candidate' LIMIT 1;
+
+  SELECT rc.interview_type_id,
+         jsonb_agg(jsonb_build_object('criterion_key', rc.criterion_key, 'score', 4))
+    INTO v_track_id, v_scores
+  FROM public.rubric_criteria rc
+  JOIN public.interview_types it ON it.id = rc.interview_type_id AND it.is_active = true
+  WHERE rc.is_active = true
+  GROUP BY rc.interview_type_id
+  LIMIT 1;
+
+  IF v_admin_id IS NULL OR v_interviewer_id IS NULL OR v_track_id IS NULL THEN
+    RAISE EXCEPTION 'INTERVIEWER TEST SETUP FAILED: Missing admin, candidate, or track';
+  END IF;
+
+  BEGIN
+    ALTER TABLE public.profiles DROP CONSTRAINT profiles_role_check;
+    UPDATE public.profiles SET role = 'interviewer' WHERE id = v_interviewer_id;
+    INSERT INTO public.candidates (email, full_name) VALUES (v_email, 'Original Name');
+
+    PERFORM set_config('request.jwt.claim.sub', v_interviewer_id::text, true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('role', 'authenticated', true);
+
+    -- Unmatched title: stored inactive, attributed to the interviewer, not reported as a bank question
+    v_result := public.submit_evaluation(
+      v_email, 'Renamed By Interviewer', v_track_id, NULL, v_title, false,
+      'Hire', 'Feedback', current_date, v_scores
+    );
+    v_question_id := (v_result ->> 'question_id')::uuid;
+    IF v_question_id IS NULL OR (v_result ->> 'question_created')::boolean IS DISTINCT FROM false THEN
+      RAISE EXCEPTION 'INTERVIEWER TEST FAILED: Unexpected custom question result %', v_result;
+    END IF;
+
+    -- Same title again reuses the row
+    v_result := public.submit_evaluation(
+      v_email, 'Original Name', v_track_id, NULL, upper(v_title), false,
+      'Hire', 'Feedback', current_date, v_scores
+    );
+    IF (v_result ->> 'question_id')::uuid IS DISTINCT FROM v_question_id THEN
+      RAISE EXCEPTION 'INTERVIEWER TEST FAILED: Expected reused question %, got %', v_question_id, v_result;
+    END IF;
+
+    -- Saving to the bank is rejected
+    v_errcode := NULL;
+    BEGIN
+      PERFORM public.submit_evaluation(
+        v_email, 'Original Name', v_track_id, NULL, v_title || ' bank', true,
+        'Hire', 'Feedback', current_date, v_scores
+      );
+    EXCEPTION WHEN OTHERS THEN v_errcode := SQLSTATE;
+    END;
+    IF v_errcode IS DISTINCT FROM '42501' THEN
+      RAISE EXCEPTION 'SECURITY BREACH: Interviewer save-to-bank expected 42501, got %', COALESCE(v_errcode, 'NO ERROR');
+    END IF;
+
+    -- Self-grading is rejected
+    v_errcode := NULL;
+    BEGIN
+      PERFORM public.submit_evaluation(
+        '  ' || upper(v_interviewer_email) || ' ', 'Self', v_track_id, NULL, v_title, false,
+        'Strong Hire', 'Feedback', current_date, v_scores
+      );
+    EXCEPTION WHEN OTHERS THEN v_errcode := SQLSTATE;
+    END;
+    IF v_errcode IS DISTINCT FROM '42501' THEN
+      RAISE EXCEPTION 'SECURITY BREACH: Interviewer self-grading expected 42501, got %', COALESCE(v_errcode, 'NO ERROR');
+    END IF;
+
+    -- Interviewers cannot insert into the bank directly
+    v_errcode := NULL;
+    BEGIN
+      INSERT INTO public.questions (interview_type_id, title) VALUES (v_track_id, v_title || ' direct');
+    EXCEPTION WHEN OTHERS THEN v_errcode := SQLSTATE;
+    END;
+    IF v_errcode IS DISTINCT FROM '42501' THEN
+      RAISE EXCEPTION 'SECURITY BREACH: Interviewer direct question insert expected 42501, got %', COALESCE(v_errcode, 'NO ERROR');
+    END IF;
+
+    -- Verify stored rows as an admin; a direct admin insert records its creator by default
+    PERFORM set_config('request.jwt.claim.sub', v_admin_id::text, true);
+
+    SELECT COUNT(*) INTO v_count FROM public.questions
+    WHERE id = v_question_id AND title = v_title AND is_active = false AND created_by = v_interviewer_id;
+    IF v_count <> 1 THEN
+      RAISE EXCEPTION 'INTERVIEWER TEST FAILED: Custom question must be inactive and created by the interviewer';
+    END IF;
+
+    SELECT full_name INTO v_name FROM public.candidates WHERE email = v_email;
+    IF v_name IS DISTINCT FROM 'Original Name' THEN
+      RAISE EXCEPTION 'SECURITY BREACH: Interviewer renamed an existing candidate to %', v_name;
+    END IF;
+
+    INSERT INTO public.questions (interview_type_id, title) VALUES (v_track_id, v_title || ' admin');
+    SELECT COUNT(*) INTO v_count FROM public.questions
+    WHERE title = v_title || ' admin' AND created_by = v_admin_id;
+    IF v_count <> 1 THEN
+      RAISE EXCEPTION 'INTERVIEWER TEST FAILED: Admin question insert did not record created_by';
+    END IF;
+
+    RAISE EXCEPTION '__INTERVIEWER_TEST_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__INTERVIEWER_TEST_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All interviewer custom question assertions passed!';
 END $$;

@@ -5,6 +5,10 @@ import { AdminDashboardPage } from '../../pages/AdminDashboardPage';
 import { ToastProvider } from '../../components/common/Toast';
 import * as AuthModule from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
+import { mockAuth } from '../_shared/mock-auth';
+
+// jsdom has no canvas for the publish animation
+vi.mock('canvas-confetti', () => ({ default: vi.fn() }));
 
 const mockInterviewTypes = [
   { id: 'type-1', slug: 'dsa', name: 'DSA / LeetCode', display_order: 1 },
@@ -444,6 +448,28 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
         )
       ).toBeDefined();
       expect(submitCalls()).toHaveLength(0);
+    });
+
+    it('hides save-to-bank from interviewers and submits the question as unsaved', async () => {
+      mockAuth('interviewer');
+      await fillFormWithCustomQuestion('Brand New Prompt');
+
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(
+        screen.getByText('Saved for this session; not added to the shared bank.')
+      ).toBeDefined();
+
+      submitForm();
+      await waitFor(() => expect(submitCalls()).toHaveLength(1));
+      expect(JSON.parse(String(submitCalls()[0][1]?.body))).toMatchObject({
+        question_title: 'Brand New Prompt',
+        save_question_to_bank: false,
+      });
+    });
+
+    it('keeps the save-to-bank checkbox for admins', async () => {
+      await fillFormWithCustomQuestion('Brand New Prompt');
+      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
     });
 
     it('on a 409 shows the message, refreshes questions, and keeps the entered feedback', async () => {

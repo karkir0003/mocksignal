@@ -1,5 +1,6 @@
 import type { HistoryEvaluation } from '../../../src/lib/candidateStats';
 import type { RubricCriterion } from '../../../src/types';
+import { normalizeQuestionTitle } from '../../../src/lib/questionTitle';
 import type { getSupabaseConfig } from './env';
 import { fetchSupabaseJson } from './supabase';
 
@@ -167,25 +168,31 @@ export function getActiveQuestions(
 }
 
 /**
- * Looks up a question by track and exact title, including inactive (soft-deleted) rows.
- * Used to reactivate a previously deactivated question instead of failing on uniqueness.
+ * Looks up a question by track and title, ignoring case and including inactive rows.
+ * Used to reactivate an inactive question instead of failing on uniqueness.
  */
-export function findQuestionByTrackAndTitle(
+export async function findQuestionByTrackAndTitle(
   config: SupabaseConfig,
   params: { token: string; interviewTypeId: string; title: string }
 ) {
   const qs = new URLSearchParams({
     select: ['id', 'interview_type_id', 'title', 'is_active'].join(','),
     interview_type_id: `eq.${params.interviewTypeId}`,
-    title: `eq.${params.title}`,
-    limit: '1',
+    title: `ilike.${params.title.replace(/[\\%_]/g, '\\$&')}`,
   });
 
-  return fetchSupabaseJson<QuestionRow[]>(
+  const res = await fetchSupabaseJson<QuestionRow[]>(
     config,
     `/rest/v1/questions?${qs.toString()}`,
     { token: params.token }
   );
+
+  // PostgREST always treats `*` as a wildcard in `ilike`, so confirm the match here.
+  const target = normalizeQuestionTitle(params.title);
+  return {
+    ...res,
+    data: res.data?.filter((q) => normalizeQuestionTitle(q.title) === target) ?? null,
+  };
 }
 
 export interface CreateQuestionInput {

@@ -35,7 +35,7 @@ Introduce an `interviewer` role that can grade and view its own conducted sessio
   * `public.has_graded_candidate(p_candidate_id uuid)` (`SECURITY DEFINER`, avoids RLS recursion).
   * Interviewers can read only their own `evaluations`, corresponding `evaluation_scores`, graded `candidates`, and `is_active = true` `questions`.
 * **`questions`:**
-  * Add `created_by uuid NULL REFERENCES profiles(id) ON DELETE SET NULL` (set only for soft-created custom prompts).
+  * Add `created_by uuid NULL REFERENCES profiles(id) ON DELETE SET NULL` defaulting to `auth.uid()`, so it records the creator of every new question. Existing active questions are assigned to the sole production admin once, by hand, after the migration deploys.
   * Custom prompts stay `is_active = false` so they never pollute the active bank dropdown.
   * UI copy must explicitly state: *"Saved for this session; not added to the shared bank."*
 * **`evaluations`:** No schema change (`question_id`, `interviewer_id`, `question_title`, and `interview_type_name` already exist).
@@ -54,7 +54,7 @@ Introduce an `interviewer` role that can grade and view its own conducted sessio
   * Matches an **active** row: raise `PT409` before any writes. The Worker returns `409` and the form says *"This question already exists in the question bank. Please select it from the dropdown."* Entered feedback is kept and the question list is refreshed.
   * Matches an **inactive** row: link to it silently, snapshot that row's title into `question_title`, and **never** flip `is_active = true`.
   * No match + interviewer: insert `is_active = false`, `created_by = auth.uid()`.
-  * No match + admin: respect `p_save_question_to_bank` (`is_active = true` vs. `false` with `created_by = auth.uid()`).
+  * No match + admin: `is_active = p_save_question_to_bank`, `created_by = auth.uid()`.
   * Interviewer passing `p_save_question_to_bank = true`: raise `42501`.
 
 ### 5.2 `set_user_role(p_user_id uuid, p_role text, p_reason text)`
@@ -73,11 +73,11 @@ Introduce an `interviewer` role that can grade and view its own conducted sessio
 
 ## 7. Rollout (One PR Each, Migrations First)
 1. (#123) `submit_evaluation` duplicate-title fix + regression tests.
-2. (#124) `questions.created_by`, soft-create rules, and UX copy (*"Saved for this session; not added to the shared bank."*).
+2. (#124) `questions.created_by`, soft-create rules, save-to-bank hidden from interviewers, and UX copy (*"Saved for this session; not added to the shared bank."*).
 3. (#24, #11) Role `CHECK`, RLS helpers/policies, `dev-users.sql` interviewer seed, and `rls_security.sql`.
 4. (#25) Worker capability & report-scoping alignment.
 5. (#125) `role_change_audit`, `set_user_role`, `PATCH /api/v1/users/:id/role`, and `profiles` `UPDATE` revoke.
-6. (#126) UI alignment (hide Question Bank & save-to-bank for interviewers, fix role badge/redirect).
+6. (#126) UI alignment (hide Question Bank for interviewers, fix role badge/redirect).
 
 *Hold real user promotions until PRs 1–6 are live and #55 email verification is resolved.*
 
