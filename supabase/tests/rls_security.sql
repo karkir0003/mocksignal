@@ -445,3 +445,67 @@ BEGIN
 
   RAISE NOTICE 'SUCCESS: All interviewer session access assertions passed!';
 END $$;
+
+-- ==============================================================================
+-- Question Bank Read Access (public.questions, #135)
+-- ==============================================================================
+DO $$
+DECLARE
+  v_admin_id   uuid;
+  v_user_id    uuid := gen_random_uuid();
+  v_track_id   uuid;
+  v_hidden_id  uuid;
+  v_active     int;
+  v_total      int;
+  v_count      int;
+BEGIN
+  SELECT id INTO v_admin_id FROM public.profiles WHERE role = 'admin' LIMIT 1;
+  SELECT id INTO v_track_id FROM public.interview_types LIMIT 1;
+  IF v_admin_id IS NULL OR v_track_id IS NULL THEN
+    RAISE EXCEPTION 'QUESTION READ TEST SETUP FAILED: Missing admin or interview type';
+  END IF;
+
+  BEGIN
+    INSERT INTO auth.users (id, email) VALUES (v_user_id, 'rls-question-reader@example.com');
+    INSERT INTO public.questions (interview_type_id, title, is_active)
+    VALUES (v_track_id, 'Read Test Active 9999', true);
+    INSERT INTO public.questions (interview_type_id, title, is_active)
+    VALUES (v_track_id, 'Read Test Inactive 9999', false) RETURNING id INTO v_hidden_id;
+    SELECT COUNT(*) FILTER (WHERE is_active), COUNT(*) INTO v_active, v_total FROM public.questions;
+
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('request.jwt.claim.sub', v_user_id::text, true);
+
+    -- Candidates read nothing
+    PERFORM set_config('role', 'authenticated', true);
+    SELECT COUNT(*) INTO v_count FROM public.questions;
+    IF v_count <> 0 THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: Candidate can read % questions', v_count;
+    END IF;
+
+    -- Interviewers read every active question and no inactive ones
+    PERFORM set_config('role', 'none', true);
+    UPDATE public.profiles SET role = 'interviewer' WHERE id = v_user_id;
+    PERFORM set_config('role', 'authenticated', true);
+    SELECT COUNT(*) INTO v_count FROM public.questions;
+    IF v_count <> v_active OR EXISTS (SELECT 1 FROM public.questions WHERE id = v_hidden_id) THEN
+      RAISE EXCEPTION 'RLS TEST FAILED: Interviewer reads % questions, expected the % active ones', v_count, v_active;
+    END IF;
+
+    -- Admins read everything
+    PERFORM set_config('request.jwt.claim.sub', v_admin_id::text, true);
+    SELECT COUNT(*) INTO v_count FROM public.questions;
+    IF v_count <> v_total THEN
+      RAISE EXCEPTION 'ACCESS ISSUE: Admin reads % of % questions', v_count, v_total;
+    END IF;
+
+    RAISE EXCEPTION '__QUESTION_READ_TEST_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__QUESTION_READ_TEST_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All question bank read assertions passed!';
+END $$;
