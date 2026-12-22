@@ -324,6 +324,20 @@ BEGIN
       RAISE EXCEPTION 'RPC ATOMICITY BREACH: Orphaned evaluation row found after failed submission!';
     END IF;
 
+    -- TEST 9: Admins may grade themselves (used for test runs); interviewers may not, see below
+    v_result := public.submit_evaluation(
+      (SELECT email FROM public.profiles WHERE id = v_admin_id),
+      'Admin Self Test', v_track_id, v_first_question_id, NULL,
+      false, 'Hire', 'Self test.', current_date, v_valid_scores
+    );
+
+    SELECT COUNT(*) INTO v_count
+    FROM public.evaluations
+    WHERE id = (v_result ->> 'evaluation_id')::uuid AND interviewer_id = v_admin_id;
+    IF v_count <> 1 THEN
+      RAISE EXCEPTION 'RPC TEST FAILED: Expected admin self-evaluation to be saved, got %', v_result;
+    END IF;
+
     -- Deliberately roll back all test mutations
     RAISE EXCEPTION '__RPC_TEST_ROLLBACK__';
   EXCEPTION
