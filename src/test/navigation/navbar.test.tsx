@@ -54,17 +54,21 @@ describe('Navbar', () => {
     expect(linkFor('My Sessions').getAttribute('href')).toBe('/history');
   });
 
-  it('shows the signed-in email, profile role and an Admin badge for admins', () => {
-    mockAuth('admin');
+  it.each([
+    ['admin', 'Admin', 'bg-purple-100'],
+    ['interviewer', 'Interviewer', 'bg-blue-100'],
+    ['candidate', 'Candidate', 'bg-slate-100'],
+  ] as const)('shows the email, role and badge for a signed-in %s', (role, badge, color) => {
+    mockAuth(role);
     renderNavbar();
 
-    expect(screen.getByText('admin@mocksignal.local')).toBeDefined();
-    expect(screen.getByText('admin')).toBeDefined();
-    expect(screen.getByText('Admin').className).toContain('bg-purple-100');
+    expect(screen.getByText(`${role}@mocksignal.local`)).toBeDefined();
+    expect(screen.getByText(role)).toBeDefined();
+    expect(screen.getByText(badge).className).toContain(color);
   });
 
-  it('shows a Candidate badge for non-admins and defaults the role label', () => {
-    mockAuth('interviewer', { profile: null });
+  it('defaults to Candidate when the profile has not loaded', () => {
+    mockAuth('candidate', { profile: null, role: null });
     renderNavbar();
 
     expect(screen.getByText('Candidate')).toBeDefined();
