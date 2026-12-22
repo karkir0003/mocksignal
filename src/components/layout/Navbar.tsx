@@ -3,7 +3,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Award, LogOut, LogIn, ClipboardCheck, BookOpen, History, Sliders } from 'lucide-react';
 
 export function Navbar() {
-  const { user, profile, isAdmin, canGrade, signOut, isConfigured } = useAuth();
+  const { user, profile, isAdmin, isInterviewer, canGrade, signOut, isConfigured } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -120,10 +120,12 @@ export function Navbar() {
                   className={`inline-flex items-center text-xs font-semibold uppercase px-2 py-0.5 rounded ${
                     isAdmin
                       ? 'bg-purple-100 text-purple-800 border border-purple-200'
+                      : isInterviewer
+                      ? 'bg-blue-100 text-blue-800 border border-blue-200'
                       : 'bg-slate-100 text-slate-700 border border-slate-200'
                   }`}
                 >
-                  {isAdmin ? 'Admin' : 'Candidate'}
+                  {isAdmin ? 'Admin' : isInterviewer ? 'Interviewer' : 'Candidate'}
                 </span>
 
                 <button
