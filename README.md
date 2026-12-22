@@ -40,7 +40,7 @@ When running locally, you don't need real credentials or email delivery. The `/l
 | Role | Email | Password | Capabilities & Pre-Loaded State |
 | :--- | :--- | :--- | :--- |
 | 👑 **Admin** | `admin@mocksignal.local` | `password123` | Full access: Grade Interview, Question Bank, Rubrics Calibration (`/admin`) |
-| 📝 **Interviewer** | `interviewer@mocksignal.local` | `password123` | Grade Interview, Question Bank, score mock sessions |
+| 📝 **Interviewer** | `interviewer@mocksignal.local` | `password123` | Grade Interview with bank or custom questions; sees only sessions they graded (2 pre-seeded) |
 | 🎓 **Candidate** | `candidate@mocksignal.local` | `password123` | **Pre-seeded with 2 graded interview evaluations** (Splitwise & LRU Cache) and historical score charts (`/history`) |
 
 > [!NOTE]

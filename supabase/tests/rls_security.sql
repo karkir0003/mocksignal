@@ -317,3 +317,131 @@ BEGIN
 
   RAISE NOTICE 'SUCCESS: All role assignment assertions passed!';
 END $$;
+
+-- ==============================================================================
+-- Interviewer Session Access (evaluations, evaluation_scores, candidates, #11)
+-- ==============================================================================
+-- Interviewer A graded candidate X and was graded by interviewer B, so A is also a candidate.
+DO $$
+DECLARE
+  v_a_id     uuid := gen_random_uuid();
+  v_b_id     uuid := gen_random_uuid();
+  v_admin_id uuid;
+  v_track_id uuid;
+  v_cand_x   uuid;
+  v_cand_a   uuid;
+  v_eval_ax  uuid;  -- A graded X
+  v_eval_bx  uuid;  -- B graded X
+  v_eval_ba  uuid;  -- B graded A
+  v_evals    uuid[];
+  v_seen     uuid[];
+  v_count    int;
+  v_errcode  text;
+BEGIN
+  SELECT id INTO v_admin_id FROM public.profiles WHERE role = 'admin' LIMIT 1;
+  SELECT id INTO v_track_id FROM public.interview_types LIMIT 1;
+  IF v_admin_id IS NULL OR v_track_id IS NULL THEN
+    RAISE EXCEPTION 'SESSION TEST SETUP FAILED: Missing admin or interview type';
+  END IF;
+
+  BEGIN
+    INSERT INTO auth.users (id, email) VALUES
+      (v_a_id, 'rls-interviewer-a@example.com'), (v_b_id, 'rls-interviewer-b@example.com');
+    UPDATE public.profiles SET role = 'interviewer' WHERE id IN (v_a_id, v_b_id);
+
+    INSERT INTO public.candidates (email, full_name)
+    VALUES ('rls-candidate-x@example.com', 'Candidate X') RETURNING id INTO v_cand_x;
+    INSERT INTO public.candidates (email, full_name)
+    VALUES ('rls-interviewer-a@example.com', 'Interviewer A') RETURNING id INTO v_cand_a;
+
+    INSERT INTO public.evaluations (candidate_id, interviewer_id, interview_type_id, interview_type_name, question_title, hireability, overall_feedback)
+    VALUES (v_cand_x, v_a_id, v_track_id, 'T', 'Q', 'Hire', 'F') RETURNING id INTO v_eval_ax;
+    INSERT INTO public.evaluations (candidate_id, interviewer_id, interview_type_id, interview_type_name, question_title, hireability, overall_feedback)
+    VALUES (v_cand_x, v_b_id, v_track_id, 'T', 'Q', 'Hire', 'F') RETURNING id INTO v_eval_bx;
+    INSERT INTO public.evaluations (candidate_id, interviewer_id, interview_type_id, interview_type_name, question_title, hireability, overall_feedback)
+    VALUES (v_cand_a, v_b_id, v_track_id, 'T', 'Q', 'Hire', 'F') RETURNING id INTO v_eval_ba;
+    v_evals := ARRAY[v_eval_ax, v_eval_bx, v_eval_ba];
+
+    INSERT INTO public.evaluation_scores (evaluation_id, criterion_key, criterion_label, score, justification)
+    SELECT id, 'k', 'K', 4, 'J' FROM unnest(v_evals) AS id;
+
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('role', 'authenticated', true);
+
+    -- B sees exactly what B graded, across all tables, and nothing else in the database
+    PERFORM set_config('request.jwt.claim.sub', v_b_id::text, true);
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_b_id, 'role', 'authenticated', 'email', 'rls-interviewer-b@example.com')::text, true);
+    SELECT array_agg(id ORDER BY id) INTO v_seen FROM public.evaluations;
+    IF v_seen IS DISTINCT FROM (SELECT array_agg(id ORDER BY id) FROM unnest(ARRAY[v_eval_bx, v_eval_ba]) AS id) THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: Interviewer B sees the wrong evaluations: %', v_seen;
+    END IF;
+    SELECT COUNT(*) INTO v_count FROM public.evaluation_scores;
+    IF v_count <> 2 THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: Interviewer B sees % scores, expected 2', v_count;
+    END IF;
+    SELECT COUNT(*) INTO v_count FROM public.candidates;
+    IF v_count <> 2 THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: Interviewer B sees % candidates, expected 2', v_count;
+    END IF;
+
+    -- A sees the session they graded plus the feedback they received, but not B's session with X
+    PERFORM set_config('request.jwt.claim.sub', v_a_id::text, true);
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_a_id, 'role', 'authenticated', 'email', 'rls-interviewer-a@example.com')::text, true);
+    SELECT array_agg(id ORDER BY id) INTO v_seen FROM public.evaluations;
+    IF v_seen IS DISTINCT FROM (SELECT array_agg(id ORDER BY id) FROM unnest(ARRAY[v_eval_ax, v_eval_ba]) AS id) THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: Interviewer A sees the wrong evaluations: %', v_seen;
+    END IF;
+
+    -- Interviewers cannot write directly, even to their own sessions
+    UPDATE public.evaluations SET hireability = 'No Hire' WHERE id = v_eval_ax;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    IF v_count <> 0 THEN RAISE EXCEPTION 'RLS SECURITY BREACH: Interviewer updated an evaluation'; END IF;
+    UPDATE public.evaluation_scores SET score = 1 WHERE evaluation_id = v_eval_ax;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    IF v_count <> 0 THEN RAISE EXCEPTION 'RLS SECURITY BREACH: Interviewer updated scores'; END IF;
+    UPDATE public.candidates SET full_name = 'Hacked' WHERE id = v_cand_x;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    IF v_count <> 0 THEN RAISE EXCEPTION 'RLS SECURITY BREACH: Interviewer updated a candidate'; END IF;
+    DELETE FROM public.evaluations WHERE id = v_eval_ax;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    IF v_count <> 0 THEN RAISE EXCEPTION 'RLS SECURITY BREACH: Interviewer deleted an evaluation'; END IF;
+
+    v_errcode := NULL;
+    BEGIN
+      INSERT INTO public.evaluations (candidate_id, interviewer_id, interview_type_id, interview_type_name, question_title, hireability, overall_feedback)
+      VALUES (v_cand_x, v_a_id, v_track_id, 'T', 'Q', 'Hire', 'F');
+    EXCEPTION WHEN insufficient_privilege THEN v_errcode := SQLSTATE;
+    END;
+    IF v_errcode IS NULL THEN RAISE EXCEPTION 'RLS SECURITY BREACH: Interviewer inserted an evaluation directly'; END IF;
+
+    -- A demoted interviewer keeps only the feedback they received
+    PERFORM set_config('role', 'none', true);
+    UPDATE public.profiles SET role = 'candidate' WHERE id = v_a_id;
+    PERFORM set_config('role', 'authenticated', true);
+    SELECT array_agg(id) INTO v_seen FROM public.evaluations;
+    IF v_seen IS DISTINCT FROM ARRAY[v_eval_ba] THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: Demoted interviewer sees %', v_seen;
+    END IF;
+    SELECT COUNT(*) INTO v_count FROM public.candidates;
+    IF v_count <> 1 THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: Demoted interviewer sees % candidates, expected 1', v_count;
+    END IF;
+
+    -- Admins still see everything
+    PERFORM set_config('request.jwt.claim.sub', v_admin_id::text, true);
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_admin_id, 'role', 'authenticated')::text, true);
+    SELECT COUNT(*) INTO v_count FROM public.evaluations WHERE id = ANY (v_evals);
+    IF v_count <> 3 THEN
+      RAISE EXCEPTION 'ACCESS ISSUE: Admin sees % of 3 evaluations', v_count;
+    END IF;
+
+    RAISE EXCEPTION '__SESSION_TEST_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__SESSION_TEST_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All interviewer session access assertions passed!';
+END $$;

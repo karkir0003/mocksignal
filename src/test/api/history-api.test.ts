@@ -408,7 +408,7 @@ describe('GET /api/v1/history', () => {
     );
     expect(evaluationsCall).toBeDefined();
     const queryUrl = decodeURIComponent(String(evaluationsCall?.[0]));
-    expect(queryUrl).toContain('candidates.email=ilike.');
+    expect(queryUrl).toContain('candidates.email=eq.');
     expect(queryUrl).toContain('candidate@example.com');
     expect(queryUrl).not.toContain('other-user');
     expect(queryUrl).not.toContain('other@example.com');
