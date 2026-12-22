@@ -82,7 +82,7 @@ Introduce an `interviewer` role that can grade and view its own conducted sessio
 *Hold real user promotions until PRs 1–6 are live and #55 email verification is resolved.*
 
 ## 8. Test Plan
-* **`supabase/tests/rls_security.sql`:** Two interviewers (isolation), dual candidate+interviewer (no recursion), demotion revokes reads, direct table writes blocked, direct `profiles.role` update blocked, `set_user_role` guards/audit/no-op, `submit_evaluation` active-duplicate/archived/interviewer-self-grade matrix.
+* **`supabase/tests/rls_security.sql` and `submit_evaluation.sql`:** Two interviewers (isolation), dual candidate+interviewer (no recursion), demotion revokes reads, direct table writes blocked, direct `profiles.role` update blocked, `set_user_role` guards/audit/no-op, `submit_evaluation` active-duplicate/archived/interviewer-self-grade matrix.
 * **Worker (Vitest):** Custom question (`201` vs. `403`), cross-interviewer report (`404`), `PATCH /users/:id/role` status codes, `canManageRoles` across roles.
 * **Manual:** Run `yarn dev:local` as `interviewer@mocksignal.local`, grade with bank and custom prompts, send report (simulated), demote, and verify access is revoked.
 
