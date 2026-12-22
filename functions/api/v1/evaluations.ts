@@ -167,9 +167,9 @@ function parseSubmitEvaluationBody(
 evaluationsRoutes.use('*', requireAuth);
 
 evaluationsRoutes.get('/', async (c) => {
-  const { token, profile } = c.get('auth');
+  const { token, profile, capabilities } = c.get('auth');
 
-  if (profile.role !== 'admin' && profile.role !== 'interviewer') {
+  if (!capabilities.canGrade) {
     return c.json({ error: 'Forbidden' }, 403);
   }
 
@@ -207,7 +207,7 @@ evaluationsRoutes.get('/', async (c) => {
         token,
         limit,
         offset,
-        interviewerId: profile.role === 'interviewer' ? profile.id : undefined,
+        interviewerId: profile.role === 'admin' ? undefined : profile.id,
       }),
       'Interviewer evaluations query'
     );
@@ -231,7 +231,7 @@ evaluationsRoutes.get('/', async (c) => {
 evaluationsRoutes.post('/', async (c) => {
   const { token, user, profile, capabilities } = c.get('auth');
 
-  if (profile.role !== 'admin' && profile.role !== 'interviewer') {
+  if (!capabilities.canGrade) {
     return c.json({ error: 'Forbidden' }, 403);
   }
 

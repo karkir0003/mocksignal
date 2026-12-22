@@ -158,6 +158,51 @@ describe('POST /api/v1/reports', () => {
     ).toBe(false);
   });
 
+  it.each([
+    ['interviewer', 'eq.user-1'],
+    ['admin', null],
+  ] as const)('looks up the evaluation as %s with interviewer_id=%s', async (role, expected) => {
+    const fetchSpy = mockReportDependencies({ role });
+    const auth = await jwks.signBearerToken({ email: `${role}@example.com` });
+
+    const res = await apiApp.request(
+      '/api/v1/reports',
+      {
+        method: 'POST',
+        headers: { Authorization: auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ evaluationId: VALID_EVAL_ID }),
+      },
+      baseEnv
+    );
+
+    expect(res.status).toBe(200);
+    const lookup = fetchSpy.mock.calls
+      .map(([url]) => String(url))
+      .find((url) => url.includes('/rest/v1/evaluations'));
+    expect(new URL(lookup!).searchParams.get('interviewer_id')).toBe(expected);
+  });
+
+  it('returns 404 without sending when an interviewer did not grade the evaluation', async () => {
+    const fetchSpy = mockReportDependencies({
+      role: 'interviewer',
+      evalResponse: new Response('[]', { status: 200 }),
+    });
+    const auth = await jwks.signBearerToken({ email: 'interviewer@example.com' });
+
+    const res = await apiApp.request(
+      '/api/v1/reports',
+      {
+        method: 'POST',
+        headers: { Authorization: auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ evaluationId: VALID_EVAL_ID }),
+      },
+      { ...baseEnv, RESEND_API_KEY: 'test-key' }
+    );
+
+    expect(res.status).toBe(404);
+    expect(fetchSpy.mock.calls.some(([url]) => String(url).includes('api.resend.com'))).toBe(false);
+  });
+
   it('returns 400 on malformed JSON or missing/invalid evaluationId', async () => {
     mockReportDependencies({ role: 'admin' });
     const auth = await jwks.signBearerToken({ email: 'admin@example.com' });
