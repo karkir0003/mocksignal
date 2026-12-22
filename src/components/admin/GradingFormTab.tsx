@@ -12,6 +12,7 @@ import { FeedbackMarkdown } from '../common/FeedbackMarkdown';
 import { HireabilityBadge } from '../common/Badges';
 import { trackEvent } from '../../lib/analytics';
 import { fetchApi } from '../../lib/apiClient';
+import { normalizeQuestionTitle } from '../../lib/questionTitle';
 import confetti from 'canvas-confetti';
 import {
   Send,
@@ -273,9 +274,9 @@ export function GradingFormTab({
       }
       finalQuestionTitle = customQuestionTitle.trim();
 
-      const normalizedTitle = finalQuestionTitle.toLowerCase();
+      const normalizedTitle = normalizeQuestionTitle(finalQuestionTitle);
       const existingQuestion = availableQuestions.find(
-        (q) => q.title.trim().toLowerCase() === normalizedTitle
+        (q) => normalizeQuestionTitle(q.title) === normalizedTitle
       );
       if (existingQuestion) {
         showError(
