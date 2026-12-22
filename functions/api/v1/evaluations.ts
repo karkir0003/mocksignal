@@ -229,7 +229,7 @@ evaluationsRoutes.get('/', async (c) => {
 });
 
 evaluationsRoutes.post('/', async (c) => {
-  const { token, profile } = c.get('auth');
+  const { token, user, profile, capabilities } = c.get('auth');
 
   if (profile.role !== 'admin' && profile.role !== 'interviewer') {
     return c.json({ error: 'Forbidden' }, 403);
@@ -247,11 +247,16 @@ evaluationsRoutes.post('/', async (c) => {
     return c.json({ error: parsed.error }, 400);
   }
 
-  if (parsed.data.question_id === null && profile.role !== 'admin') {
-    return c.json(
-      { error: 'Only admins can submit evaluations with a custom question' },
-      403
-    );
+  if (parsed.data.save_question_to_bank && !capabilities.canManageQuestions) {
+    return c.json({ error: 'Only admins can save questions to the question bank' }, 403);
+  }
+
+  // Admins are exempt so they can run test evaluations on themselves.
+  if (
+    profile.role !== 'admin' &&
+    [user.email, profile.email.trim().toLowerCase()].includes(parsed.data.candidate_email)
+  ) {
+    return c.json({ error: 'You cannot submit an evaluation for yourself' }, 403);
   }
 
   const config = getSupabaseConfig(c.env);

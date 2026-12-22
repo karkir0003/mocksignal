@@ -171,7 +171,8 @@ questionsRoutes.post('/', async (c) => {
         const reactivatedRes = await updateQuestion(config, {
           token,
           id: existing.id,
-          input: { is_active: true },
+          // Use the admin's wording: the inactive row may hold an interviewer's casing
+          input: { is_active: true, title: parsed.data.title },
         });
         const reactivated =
           reactivatedRes.ok && Array.isArray(reactivatedRes.data)

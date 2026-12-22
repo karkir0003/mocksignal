@@ -95,6 +95,8 @@ interface GradingFormTabProps {
   onEvaluationPublished: () => void;
   /** Reloads only the question list, without unmounting the form. */
   onRefreshQuestions: () => Promise<void>;
+  /** Admins only. Interviewers' custom questions stay out of the shared bank. */
+  canSaveToBank: boolean;
   copyPastLink: (token: string, id: string, trackName?: string) => void;
   copiedTokenId: string | null;
 }
@@ -106,6 +108,7 @@ export function GradingFormTab({
   setAllQuestions,
   onEvaluationPublished,
   onRefreshQuestions,
+  canSaveToBank,
   copyPastLink,
   copiedTokenId,
 }: GradingFormTabProps) {
@@ -369,7 +372,7 @@ export function GradingFormTab({
           interview_type_id: currentType.id,
           question_id: questionMode === 'select' ? finalQuestionId : null,
           question_title: questionMode === 'new' ? finalQuestionTitle : null,
-          save_question_to_bank: questionMode === 'new' && saveQuestionToBank,
+          save_question_to_bank: questionMode === 'new' && canSaveToBank && saveQuestionToBank,
           hireability,
           overall_feedback: overallFeedback.trim(),
           interviewed_at: interviewDate,
@@ -802,15 +805,21 @@ export function GradingFormTab({
                   placeholder="e.g. Design YouTube Video Processing Pipeline"
                   className="block w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={saveQuestionToBank}
-                    onChange={(e) => setSaveQuestionToBank(e.target.checked)}
-                    className="rounded text-blue-600 focus:ring-blue-500"
-                  />
-                  <span>Save this question to reusable track bank for future mock sessions</span>
-                </label>
+                {canSaveToBank ? (
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={saveQuestionToBank}
+                      onChange={(e) => setSaveQuestionToBank(e.target.checked)}
+                      className="rounded text-blue-600 focus:ring-blue-500"
+                    />
+                    <span>Save this question to reusable track bank for future mock sessions</span>
+                  </label>
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    Saved for this session; not added to the shared bank.
+                  </p>
+                )}
               </div>
             )}
           </div>
