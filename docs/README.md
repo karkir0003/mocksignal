@@ -18,6 +18,7 @@ Product capabilities, user-facing flows, and core interview evaluation specifica
 - [STRIPE_TIPPING_SPEC.md](./feature/STRIPE_TIPPING_SPEC.md) — Candidate tip-the-interviewer integration via Stripe Checkout.
 - [BEHAVIORAL_RUBRIC_SPEC.md](./feature/BEHAVIORAL_RUBRIC_SPEC.md) — Calibrated behavioral interview rubric (BARS 1–5), engineering signal anchors, and question bank onboarding.
 - [API_INTERNALIZATION_SPEC.md](./feature/API_INTERNALIZATION_SPEC.md) — Hosting options analysis (Cloudflare Workers vs. Supabase Edge Functions vs. Node/Vercel), portable API boundary architecture, and Phase 1 Auth & Profile (`GET /api/v1/auth/profile`) spec (#60, #61).
+- [INTERVIEWER_ROLE_SERVER_SPEC.md](./feature/interviewer-role/INTERVIEWER_ROLE_SERVER_SPEC.md) — Interviewer role permissions, RLS, custom questions, and audited role changes (#23).
 
 ---
 
