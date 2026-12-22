@@ -242,3 +242,78 @@ BEGIN
 
   RAISE NOTICE 'SUCCESS: All public.questions write RLS assertions passed!';
 END $$;
+
+-- ==============================================================================
+-- Role Assignment Rules (profiles.role, is_interviewer(), #134)
+-- ==============================================================================
+DO $$
+DECLARE
+  v_admin_id    uuid;
+  v_user_id     uuid;
+  v_new_user_id uuid := gen_random_uuid();
+  v_role        text;
+  v_errcode     text;
+BEGIN
+  SELECT id INTO v_admin_id FROM public.profiles WHERE role = 'admin' LIMIT 1;
+  SELECT id INTO v_user_id FROM public.profiles WHERE role = 'candidate' LIMIT 1;
+  IF v_admin_id IS NULL OR v_user_id IS NULL THEN
+    RAISE EXCEPTION 'ROLE TEST SETUP FAILED: Missing admin or candidate profile';
+  END IF;
+
+  BEGIN
+    -- New signups are candidates
+    INSERT INTO auth.users (id, email) VALUES (v_new_user_id, 'role-test-signup@example.com');
+    SELECT role INTO v_role FROM public.profiles WHERE id = v_new_user_id;
+    IF v_role IS DISTINCT FROM 'candidate' THEN
+      RAISE EXCEPTION 'SECURITY BREACH: New signup got role %', COALESCE(v_role, 'NONE');
+    END IF;
+
+    -- Unknown roles are rejected
+    BEGIN
+      UPDATE public.profiles SET role = 'superuser' WHERE id = v_user_id;
+    EXCEPTION WHEN check_violation THEN v_errcode := SQLSTATE;
+    END;
+    IF v_errcode IS NULL THEN
+      RAISE EXCEPTION 'ROLE TEST FAILED: Unknown role was accepted';
+    END IF;
+
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('request.jwt.claim.sub', v_user_id::text, true);
+
+    -- Neither a candidate nor an interviewer can change their own role
+    PERFORM set_config('role', 'authenticated', true);
+    IF public.is_interviewer() THEN
+      RAISE EXCEPTION 'SECURITY BREACH: is_interviewer() is true for a candidate';
+    END IF;
+    UPDATE public.profiles SET role = 'interviewer' WHERE id = v_user_id;
+    IF public.is_interviewer() THEN
+      RAISE EXCEPTION 'SECURITY BREACH: Candidate promoted themselves to interviewer';
+    END IF;
+
+    PERFORM set_config('role', 'none', true);
+    UPDATE public.profiles SET role = 'interviewer' WHERE id = v_user_id;
+
+    PERFORM set_config('role', 'authenticated', true);
+    IF NOT public.is_interviewer() OR public.is_admin() THEN
+      RAISE EXCEPTION 'ROLE TEST FAILED: Interviewer must pass is_interviewer() and not is_admin()';
+    END IF;
+    UPDATE public.profiles SET role = 'admin' WHERE id = v_user_id;
+    IF public.is_admin() THEN
+      RAISE EXCEPTION 'SECURITY BREACH: Interviewer promoted themselves to admin';
+    END IF;
+
+    PERFORM set_config('request.jwt.claim.sub', v_admin_id::text, true);
+    IF public.is_interviewer() THEN
+      RAISE EXCEPTION 'ROLE TEST FAILED: is_interviewer() is true for an admin';
+    END IF;
+
+    RAISE EXCEPTION '__ROLE_TEST_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__ROLE_TEST_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All role assignment assertions passed!';
+END $$;
