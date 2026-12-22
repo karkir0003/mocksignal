@@ -159,6 +159,15 @@ export function AdminDashboardPage() {
     }
   }, [showError]);
 
+  // Unlike fetchReferenceData, this never shows the page loader, which would unmount the grading form
+  const refreshQuestions = useCallback(async () => {
+    try {
+      setAllQuestions(await fetchActiveQuestions());
+    } catch (err: unknown) {
+      console.error('Failed to refresh questions:', err);
+    }
+  }, []);
+
   useEffect(() => {
     document.title =
       activeTab === 'questions'
@@ -276,6 +285,7 @@ export function AdminDashboardPage() {
           pastEvaluations={pastEvaluations}
           setAllQuestions={setAllQuestions}
           onEvaluationPublished={fetchReferenceData}
+          onRefreshQuestions={refreshQuestions}
           copyPastLink={copyPastLink}
           copiedTokenId={copiedTokenId}
         />

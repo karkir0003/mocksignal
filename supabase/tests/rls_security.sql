@@ -129,6 +129,8 @@ DECLARE
   v_interviewer_id    uuid;
   v_candidate_name    text;
   v_raised_errcode    text;
+  v_title_variant     text;
+  v_save_to_bank      boolean;
   v_test_email        text := 'rpc-test-candidate@example.com';
   v_test_question     text := 'RPC Test Custom Question 9999';
   v_rollback_email    text := 'rpc-rollback-candidate@example.com';
@@ -268,32 +270,83 @@ BEGIN
       RAISE EXCEPTION 'RPC TEST FAILED: Expected % scores, got %', jsonb_array_length(v_valid_scores), v_count;
     END IF;
 
-    -- TEST 4: Duplicate email updates full_name; duplicate question is reused (question_created = false)
+    -- TEST 4: Duplicate email updates full_name; bank question selected by id is linked
     v_result := public.submit_evaluation(
       v_test_email,
       'Updated Name',
       v_track_id,
+      v_first_question_id,
       NULL,
-      v_test_question,
-      true,
+      false,
       'Strong Hire',
       'Even better second run.',
       current_date,
       v_valid_scores
     );
 
-    IF (v_result ->> 'question_created')::boolean IS DISTINCT FROM false THEN
-      RAISE EXCEPTION 'RPC TEST FAILED: Expected question_created = false on duplicate title, got %', v_result;
-    END IF;
-
-    IF (v_result ->> 'question_id')::uuid IS DISTINCT FROM v_first_question_id THEN
-      RAISE EXCEPTION 'RPC TEST FAILED: Expected reused question_id %, got %', v_first_question_id, v_result ->> 'question_id';
+    IF (v_result ->> 'question_id')::uuid IS DISTINCT FROM v_first_question_id
+       OR (v_result ->> 'question_created')::boolean IS DISTINCT FROM false THEN
+      RAISE EXCEPTION 'RPC TEST FAILED: Expected existing question_id % and question_created = false, got %', v_first_question_id, v_result;
     END IF;
 
     SELECT c.full_name INTO v_candidate_name FROM public.candidates c WHERE c.email = v_test_email;
     IF v_candidate_name IS DISTINCT FROM 'Updated Name' THEN
       RAISE EXCEPTION 'RPC TEST FAILED: Expected candidate full_name Updated Name, got %', v_candidate_name;
     END IF;
+
+    -- TEST 4b: Custom title matching an ACTIVE bank question (any casing/padding, saved or not)
+    -- is rejected with PT409 and writes nothing
+    FOREACH v_title_variant IN ARRAY ARRAY[
+      v_test_question, lower(v_test_question), '  ' || upper(v_test_question) || '  '
+    ] LOOP
+      FOREACH v_save_to_bank IN ARRAY ARRAY[true, false] LOOP
+        v_raised_errcode := NULL;
+        BEGIN
+          PERFORM public.submit_evaluation(
+            v_rollback_email, 'Rollback User', v_track_id, NULL, v_title_variant,
+            v_save_to_bank, 'Hire', 'Duplicate title test.', current_date, v_valid_scores
+          );
+        EXCEPTION WHEN OTHERS THEN
+          v_raised_errcode := SQLSTATE;
+        END;
+
+        IF v_raised_errcode IS DISTINCT FROM 'PT409' THEN
+          RAISE EXCEPTION 'RPC TEST FAILED: Expected PT409 for duplicate title "%" (save = %), got %',
+            v_title_variant, v_save_to_bank, COALESCE(v_raised_errcode, 'NO ERROR');
+        END IF;
+      END LOOP;
+    END LOOP;
+
+    SELECT COUNT(*) INTO v_count FROM public.candidates WHERE email = v_rollback_email;
+    IF v_count <> 0 THEN
+      RAISE EXCEPTION 'RPC ATOMICITY BREACH: Candidate row written for a rejected duplicate title!';
+    END IF;
+
+    -- TEST 4c: Custom title matching an INACTIVE question links to it, keeps it inactive,
+    -- and snapshots the existing row's title
+    UPDATE public.questions SET is_active = false WHERE id = v_first_question_id;
+
+    FOREACH v_save_to_bank IN ARRAY ARRAY[true, false] LOOP
+      v_result := public.submit_evaluation(
+        v_test_email, 'Updated Name', v_track_id, NULL, '  ' || lower(v_test_question) || '  ',
+        v_save_to_bank, 'Hire', 'Inactive match test.', current_date, v_valid_scores
+      );
+
+      IF (v_result ->> 'question_id')::uuid IS DISTINCT FROM v_first_question_id
+         OR (v_result ->> 'question_created')::boolean IS DISTINCT FROM false THEN
+        RAISE EXCEPTION 'RPC TEST FAILED: Expected link to inactive question % (save = %), got %', v_first_question_id, v_save_to_bank, v_result;
+      END IF;
+
+      SELECT COUNT(*) INTO v_count
+      FROM public.evaluations e
+      JOIN public.questions q ON q.id = e.question_id
+      WHERE e.id = (v_result ->> 'evaluation_id')::uuid
+        AND e.question_title = v_test_question
+        AND q.is_active = false;
+      IF v_count <> 1 THEN
+        RAISE EXCEPTION 'RPC TEST FAILED: Inactive match must keep the question inactive and snapshot its title (save = %)', v_save_to_bank;
+      END IF;
+    END LOOP;
 
     -- TEST 5: Custom question NOT saved to bank leaves question_id NULL
     v_result := public.submit_evaluation(

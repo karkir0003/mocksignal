@@ -277,6 +277,16 @@ evaluationsRoutes.post('/', async (c) => {
       if (res.status === 403) {
         return c.json({ error: 'Forbidden' }, 403);
       }
+      // Check the code too: PostgREST also returns 409 for unique and foreign key violations.
+      if (res.status === 409 && res.error?.code === 'PT409') {
+        return c.json(
+          {
+            error:
+              'This question already exists in the question bank. Please select it from the dropdown.',
+          },
+          409
+        );
+      }
       return c.json({ error: 'Failed to submit evaluation' }, 502);
     }
 

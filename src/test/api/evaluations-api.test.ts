@@ -796,6 +796,32 @@ describe('evaluations API', () => {
       ).toBe(false);
     });
 
+    it('returns 409 with guidance when the custom question is already in the bank', async () => {
+      mockSupabaseResponses({
+        profileResponse: profileWithRole('admin'),
+        submitRpcResponse: new Response(
+          JSON.stringify({ code: 'PT409', message: 'Question already exists in the question bank' }),
+          { status: 409 },
+        ),
+      });
+      const res = await postJson(validPayload);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error:
+          'This question already exists in the question bank. Please select it from the dropdown.',
+      });
+    });
+
+    it('does not report other upstream conflicts as a duplicate question', async () => {
+      mockSupabaseResponses({
+        profileResponse: profileWithRole('admin'),
+        submitRpcResponse: new Response(JSON.stringify({ code: '23505', message: 'duplicate key' }), {
+          status: 409,
+        }),
+      });
+      expect((await postJson(validPayload)).status).toBe(502);
+    });
+
     it('maps upstream RPC errors cleanly without leaking SQL details', async () => {
       mockSupabaseResponses({
         profileResponse: profileWithRole('admin'),
