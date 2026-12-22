@@ -92,6 +92,8 @@ interface GradingFormTabProps {
   pastEvaluations: AdminPastEvaluation[];
   setAllQuestions: React.Dispatch<React.SetStateAction<Question[]>>;
   onEvaluationPublished: () => void;
+  /** Reloads only the question list, without unmounting the form. */
+  onRefreshQuestions: () => Promise<void>;
   copyPastLink: (token: string, id: string, trackName?: string) => void;
   copiedTokenId: string | null;
 }
@@ -102,6 +104,7 @@ export function GradingFormTab({
   pastEvaluations,
   setAllQuestions,
   onEvaluationPublished,
+  onRefreshQuestions,
   copyPastLink,
   copiedTokenId,
 }: GradingFormTabProps) {
@@ -269,6 +272,18 @@ export function GradingFormTab({
         return;
       }
       finalQuestionTitle = customQuestionTitle.trim();
+
+      const normalizedTitle = finalQuestionTitle.toLowerCase();
+      const existingQuestion = availableQuestions.find(
+        (q) => q.title.trim().toLowerCase() === normalizedTitle
+      );
+      if (existingQuestion) {
+        showError(
+          'Question already exists',
+          `"${existingQuestion.title}" is already in the question bank. Please select it from the dropdown.`
+        );
+        return;
+      }
     }
 
     if (!hireability) {
@@ -362,6 +377,10 @@ export function GradingFormTab({
       });
 
       if (!submitRes.ok) {
+        if (submitRes.status === 409) {
+          // The question was added after this form loaded; make it selectable.
+          await onRefreshQuestions();
+        }
         throw new Error(await readApiError(submitRes, 'Failed to submit evaluation'));
       }
 

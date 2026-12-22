@@ -386,4 +386,103 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
       );
     });
   });
+
+  describe('custom question already in the bank', () => {
+    async function fillFormWithCustomQuestion(title: string) {
+      render(
+        <MemoryRouter>
+          <ToastProvider>
+            <AdminDashboardPage />
+          </ToastProvider>
+        </MemoryRouter>
+      );
+      await waitFor(() => {
+        expect(screen.queryByText('Loading interview rubrics and questions...')).toBeNull();
+      });
+
+      fireEvent.change(screen.getByPlaceholderText('e.g. Alex Chen'), {
+        target: { value: 'Alex Rivera' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('e.g. alex.chen@example.com'), {
+        target: { value: 'alex@example.com' },
+      });
+      fireEvent.click(screen.getByText('DSA / LeetCode'));
+      await waitFor(() => {
+        expect(screen.getByText('0/2 Scored (Required)')).toBeDefined();
+      });
+      fireEvent.click(screen.getByText('+ Add Custom Question'));
+      fireEvent.change(screen.getByPlaceholderText(/Design YouTube/), { target: { value: title } });
+      fireEvent.click(screen.getByText('Strong Hire'));
+      fireEvent.change(screen.getByPlaceholderText(/High-level synthesis/), {
+        target: { value: 'Detailed feedback' },
+      });
+      fireEvent.click(screen.getAllByText(/4 • Strong/)[0]);
+      fireEvent.click(screen.getAllByText(/3 • Meets Bar/)[1]);
+    }
+
+    function submitForm() {
+      fireEvent.submit(
+        screen.getByPlaceholderText(/High-level synthesis/).closest('form') as HTMLFormElement
+      );
+    }
+
+    function submitCalls() {
+      return vi
+        .mocked(fetch)
+        .mock.calls.filter(
+          ([url, init]) => String(url) === '/api/v1/evaluations' && init?.method === 'POST'
+        );
+    }
+
+    it('catches a title differing only by case and padding before submitting', async () => {
+      await fillFormWithCustomQuestion('  lru cache ');
+      submitForm();
+
+      expect(
+        await screen.findByText(
+          '"LRU Cache" is already in the question bank. Please select it from the dropdown.'
+        )
+      ).toBeDefined();
+      expect(submitCalls()).toHaveLength(0);
+    });
+
+    it('on a 409 shows the message, refreshes questions, and keeps the entered feedback', async () => {
+      const baseFetch = vi.mocked(fetch).getMockImplementation()!;
+      let bankHasQuestion = false;
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url === '/api/v1/evaluations' && init?.method === 'POST') {
+          bankHasQuestion = true;
+          return new Response(JSON.stringify({ error: 'Please select it from the dropdown.' }), {
+            status: 409,
+          });
+        }
+        if (url === '/api/v1/questions' && bankHasQuestion) {
+          return new Response(
+            JSON.stringify({
+              questions: [
+                ...mockQuestions,
+                { id: 'q-2', interview_type_id: 'type-1', title: 'Rate Limiter' },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        return baseFetch(input, init);
+      });
+
+      await fillFormWithCustomQuestion('rate limiter');
+      submitForm();
+
+      expect(await screen.findByText('Please select it from the dropdown.')).toBeDefined();
+      expect(submitCalls()).toHaveLength(1);
+
+      const feedback = screen.getByPlaceholderText(/High-level synthesis/) as HTMLTextAreaElement;
+      expect(feedback.value).toBe('Detailed feedback');
+      expect(screen.getByText('All 2 Scored ✓')).toBeDefined();
+
+      fireEvent.click(screen.getByText(/Select from Bank/));
+      expect(screen.getByRole('option', { name: 'Rate Limiter' })).toBeDefined();
+    });
+  });
 });
