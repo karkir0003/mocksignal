@@ -27,7 +27,8 @@ export function getCandidateHistory(
       'evaluation_scores(criterion_key,criterion_label,score)',
       'candidates!inner()',
     ].join(','),
-    'candidates.email': `ilike.${params.email}`,
+    // Exact match: `ilike` would treat `_` in an email as a wildcard. Stored emails are normalized.
+    'candidates.email': `eq.${params.email.trim().toLowerCase()}`,
     order: 'interviewed_at.desc,created_at.desc',
   });
 
