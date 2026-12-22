@@ -353,8 +353,7 @@ END $$;
 -- ==============================================================================
 -- Interviewer Custom Question Rules (public.submit_evaluation, #124)
 -- ==============================================================================
--- profiles_role_check does not allow 'interviewer' until #24, so the constraint is dropped inside
--- a rolled-back subtransaction to exercise the rules with a real interviewer profile.
+-- Temporarily makes a candidate an interviewer inside a rolled-back subtransaction.
 DO $$
 DECLARE
   v_admin_id        uuid;
@@ -388,7 +387,6 @@ BEGIN
   END IF;
 
   BEGIN
-    ALTER TABLE public.profiles DROP CONSTRAINT profiles_role_check;
     UPDATE public.profiles SET role = 'interviewer' WHERE id = v_interviewer_id;
     INSERT INTO public.candidates (email, full_name) VALUES (v_email, 'Original Name');
 
