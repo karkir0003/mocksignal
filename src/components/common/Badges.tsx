@@ -1,4 +1,4 @@
-import { HireabilityVerdict } from '../../types';
+import { HireabilityVerdict, UserRole } from '../../types';
 
 interface HireabilityBadgeProps {
   verdict: HireabilityVerdict;
@@ -93,3 +93,21 @@ export function ScoreProgressBar({ score, max = 5 }: ScoreProgressBarProps) {
     </div>
   );
 };
+
+const ROLE_BADGES: Record<UserRole, { label: string; className: string }> = {
+  admin: { label: 'Admin', className: 'bg-purple-100 text-purple-800 border-purple-200' },
+  interviewer: { label: 'Interviewer', className: 'bg-blue-100 text-blue-800 border-blue-200' },
+  candidate: { label: 'Candidate', className: 'bg-slate-100 text-slate-700 border-slate-200' },
+};
+
+export function RoleBadge({ role }: { role: UserRole }) {
+  const { label, className } = ROLE_BADGES[role];
+
+  return (
+    <span
+      className={`inline-flex items-center text-xs font-semibold uppercase px-2 py-0.5 rounded border ${className}`}
+    >
+      {label}
+    </span>
+  );
+}

@@ -68,7 +68,7 @@ describe('Navbar', () => {
   });
 
   it('defaults to Candidate when the profile has not loaded', () => {
-    mockAuth('candidate', { profile: null });
+    mockAuth('candidate', { profile: null, role: null });
     renderNavbar();
 
     expect(screen.getByText('Candidate')).toBeDefined();
