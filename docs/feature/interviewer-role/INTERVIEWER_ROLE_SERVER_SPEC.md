@@ -59,7 +59,7 @@ Introduce an `interviewer` role that can grade and view its own conducted sessio
 
 ### 5.2 `set_user_role(p_user_id uuid, p_role text, p_reason text)`
 * `SECURITY DEFINER`; execute revoked from `PUBLIC` and `anon`, granted to `authenticated`.
-* Caller must be admin (`42501`); `p_role` must be `candidate` or `interviewer` (`22023`); missing target raises `PT404`; admin target raises `42501`.
+* Caller must be admin (`42501`); `p_role` must be `candidate` or `interviewer` (`22023`); missing target raises `PT404`; admin target raises `42501`; promoting a user without a verified email raises `42501`.
 * No-op returns without an audit row; otherwise updates `profiles.role` and inserts into `role_change_audit`.
 * Revoke `UPDATE` on `profiles` from `authenticated` in the same migration so the audit trail cannot be bypassed.
 
