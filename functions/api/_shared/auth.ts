@@ -142,6 +142,7 @@ export async function verifyBearerAuth(
       };
     }
 
+    // The database only returns the profile if the caller's email is verified
     const profileRes = await fetchSupabaseJson<Profile[]>(
       config,
       `/rest/v1/profiles?id=eq.${encodeURIComponent(identity.sub)}&select=id,email,role,created_at`,
@@ -161,7 +162,7 @@ export async function verifyBearerAuth(
       return {
         ok: false,
         status: 403,
-        error: 'Forbidden: user profile not found',
+        error: 'Forbidden: a known account with a verified email is required',
       };
     }
 
@@ -197,7 +198,7 @@ export async function verifyBearerAuth(
 }
 
 /**
- * Hono middleware enforcing a verified Supabase JWT and profile lookup.
+ * Hono middleware for signed-in endpoints: requires a valid Supabase JWT and a known user with a verified email.
  */
 export const requireAuth = createMiddleware<WorkerHonoEnv>(async (c, next) => {
   const result = await wrapTime(

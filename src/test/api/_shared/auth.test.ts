@@ -7,6 +7,7 @@ import {
   verifyBearerAuth,
   type WorkerHonoEnv,
 } from '../../../../functions/api/_shared/auth';
+import { apiApp } from '../../../../functions/api/app';
 import type { WorkerApiEnv } from '../../../../functions/api/_shared/env';
 
 const SUPABASE_URL = 'https://example.supabase.co';
@@ -231,6 +232,32 @@ describe('auth (P-256 / ES256 JWKS)', () => {
         env
       )
     ).toMatchObject({ ok: false, status: 502 });
+  });
+
+  it('blocks users without a verified email from every endpoint that is not public', async () => {
+    const publicRoutes = [
+      'GET /api/v1/health',
+      'GET /api/v1/scorecards/:token',
+      'GET /api/v1/rubrics/:interview_type_id',
+    ];
+    // Middleware is registered as ALL, so what remains are the endpoints themselves
+    const endpoints = apiApp.routes.filter((route) => route.method !== 'ALL');
+    const protectedEndpoints = endpoints.filter(
+      ({ method, path }) => !publicRoutes.includes(`${method} ${path}`)
+    );
+    expect(endpoints.length - protectedEndpoints.length).toBe(publicRoutes.length);
+
+    // The database returns no profile when the email is not verified
+    mockFetchRoutes({ profiles: () => new Response('[]', { status: 200 }) });
+    const headers = { Authorization: `Bearer ${await signToken(privateKey)}` };
+
+    for (const { method, path } of protectedEndpoints) {
+      const res = await apiApp.request(path, { method, headers }, env);
+      expect(res.status, `${method} ${path}`).toBe(403);
+      expect(await res.json(), `${method} ${path}`).toEqual({
+        error: 'Forbidden: a known account with a verified email is required',
+      });
+    }
   });
 
   it('requireAuth sets WWW-Authenticate on 401 and populates c.var.auth on success', async () => {
