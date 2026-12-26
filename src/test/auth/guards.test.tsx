@@ -151,14 +151,14 @@ describe('GuestOnlyRoute', () => {
     expect(screen.getByText('login form')).toBeDefined();
   });
 
-  it('sends signed-in admins to /admin', () => {
-    mockAuth('admin');
+  it.each(['admin', 'interviewer'] as const)('sends signed-in %s to /admin', (role) => {
+    mockAuth(role);
     renderGuarded(guarded, '/signin');
     expect(location()).toBe('admin:/admin');
   });
 
-  it.each(['interviewer', 'candidate'] as const)('sends signed-in %s to /history', (role) => {
-    mockAuth(role);
+  it('sends signed-in candidates to /history', () => {
+    mockAuth('candidate');
     renderGuarded(guarded, '/signin');
     expect(location()).toBe('history:/history');
   });

@@ -6,14 +6,14 @@ import { Award, ShieldCheck, Zap, ArrowRight, BarChart3 } from 'lucide-react';
 import { GITHUB_REPO_URL } from '../lib/constants';
 
 export function HomePage() {
-  const { user, isAdmin, isLoading } = useAuth();
+  const { user, canGrade, isLoading } = useAuth();
 
   useEffect(() => {
     document.title = 'MockSignal — Calibrated Interview Feedback';
   }, []);
 
   if (!isLoading && user) {
-    return <Navigate to={isAdmin ? '/admin' : '/history'} replace />;
+    return <Navigate to={canGrade ? '/admin' : '/history'} replace />;
   }
 
   return (

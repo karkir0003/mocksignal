@@ -202,7 +202,7 @@ export function RubricStudioTab({
         <div>
           <h2 className="text-lg font-bold text-slate-900">Admin Privileges Required</h2>
           <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-            The Rubric Calibration Studio is restricted exclusively to administrators. Interviewers may grade candidates and manage the question bank.
+            The Rubric Calibration Studio is restricted exclusively to administrators. Interviewers can still grade candidates.
           </p>
         </div>
         <button

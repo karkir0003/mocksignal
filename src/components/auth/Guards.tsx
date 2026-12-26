@@ -72,7 +72,7 @@ export function AuthenticatedRoute({ children }: { children: ReactNode }) {
 }
 
 export function GuestOnlyRoute({ children }: { children: ReactNode }) {
-  const { user, isAdmin, isLoading } = useAuth();
+  const { user, canGrade, isLoading } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -90,7 +90,7 @@ export function GuestOnlyRoute({ children }: { children: ReactNode }) {
     if (redirectUrl) {
       return <Navigate to={redirectUrl} replace />;
     }
-    return <Navigate to={isAdmin ? '/admin' : '/history'} replace />;
+    return <Navigate to={canGrade ? '/admin' : '/history'} replace />;
   }
 
   return <>{children}</>;

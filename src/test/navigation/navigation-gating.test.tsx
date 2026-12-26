@@ -1,28 +1,13 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Navbar } from '../../components/layout/Navbar';
 import { HomePage } from '../../pages/HomePage';
-import * as AuthModule from '../../contexts/AuthContext';
+import { mockAuth } from '../_shared/mock-auth';
 
 describe('Role-Based Navigation Gating (Navbar)', () => {
   it('renders only Public brand and Sign In for unauthenticated visitors', () => {
-    vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
-      user: null,
-      session: null,
-      profile: null,
-      role: null,
-      isAdmin: false,
-      isInterviewer: false,
-      canGrade: false,
-      isLoading: false,
-      isConfigured: true,
-      signInWithPassword: vi.fn(),
-      signInWithMagicLink: vi.fn(),
-      signInWithGoogle: vi.fn(),
-      signOut: vi.fn(),
-      refreshProfile: vi.fn(),
-    });
+    mockAuth(null);
 
     render(
       <MemoryRouter>
@@ -38,22 +23,7 @@ describe('Role-Based Navigation Gating (Navbar)', () => {
   });
 
   it('renders "My Sessions" for candidates, but gates staff and admin tabs', () => {
-    vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
-      user: { id: 'user-1', email: 'candidate@example.com' } as any,
-      session: {} as any,
-      profile: { id: 'user-1', email: 'candidate@example.com', role: 'candidate', created_at: '' },
-      role: 'candidate',
-      isAdmin: false,
-      isInterviewer: false,
-      canGrade: false,
-      isLoading: false,
-      isConfigured: true,
-      signInWithPassword: vi.fn(),
-      signInWithMagicLink: vi.fn(),
-      signInWithGoogle: vi.fn(),
-      signOut: vi.fn(),
-      refreshProfile: vi.fn(),
-    });
+    mockAuth('candidate');
 
     render(
       <MemoryRouter>
@@ -67,23 +37,8 @@ describe('Role-Based Navigation Gating (Navbar)', () => {
     expect(screen.queryByText('Rubrics')).toBeNull();
   });
 
-  it('renders "Grade Interview" & "Question Bank" for Interviewers, but gates "Rubrics"', () => {
-    vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
-      user: { id: 'user-2', email: 'interviewer@example.com' } as any,
-      session: {} as any,
-      profile: { id: 'user-2', email: 'interviewer@example.com', role: 'interviewer', created_at: '' },
-      role: 'interviewer',
-      isAdmin: false,
-      isInterviewer: true,
-      canGrade: true,
-      isLoading: false,
-      isConfigured: true,
-      signInWithPassword: vi.fn(),
-      signInWithMagicLink: vi.fn(),
-      signInWithGoogle: vi.fn(),
-      signOut: vi.fn(),
-      refreshProfile: vi.fn(),
-    });
+  it('renders "Grade Interview" for Interviewers, but gates "Question Bank" and "Rubrics"', () => {
+    mockAuth('interviewer');
 
     render(
       <MemoryRouter>
@@ -92,29 +47,14 @@ describe('Role-Based Navigation Gating (Navbar)', () => {
     );
 
     expect(screen.getByText('Grade Interview')).toBeDefined();
-    expect(screen.getByText('Question Bank')).toBeDefined();
     expect(screen.getByText('My Sessions')).toBeDefined();
-    // Rubrics MUST be strictly hidden from interviewers
+    // Managing questions and rubrics is admin-only
+    expect(screen.queryByText('Question Bank')).toBeNull();
     expect(screen.queryByText('Rubrics')).toBeNull();
   });
 
   it('renders ALL tabs including "Rubrics" for Admins', () => {
-    vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
-      user: { id: 'user-3', email: 'admin@example.com' } as any,
-      session: {} as any,
-      profile: { id: 'user-3', email: 'admin@example.com', role: 'admin', created_at: '' },
-      role: 'admin',
-      isAdmin: true,
-      isInterviewer: false,
-      canGrade: true,
-      isLoading: false,
-      isConfigured: true,
-      signInWithPassword: vi.fn(),
-      signInWithMagicLink: vi.fn(),
-      signInWithGoogle: vi.fn(),
-      signOut: vi.fn(),
-      refreshProfile: vi.fn(),
-    });
+    mockAuth('admin');
 
     render(
       <MemoryRouter>
@@ -129,22 +69,7 @@ describe('Role-Based Navigation Gating (Navbar)', () => {
   });
 
   it('renders "Read Documentation" CTA on HomePage pointing to the project GitHub repository', () => {
-    vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
-      user: null,
-      session: null,
-      profile: null,
-      role: null,
-      isAdmin: false,
-      isInterviewer: false,
-      canGrade: false,
-      isLoading: false,
-      isConfigured: true,
-      signInWithPassword: vi.fn(),
-      signInWithMagicLink: vi.fn(),
-      signInWithGoogle: vi.fn(),
-      signOut: vi.fn(),
-      refreshProfile: vi.fn(),
-    });
+    mockAuth(null);
 
     render(
       <MemoryRouter>
@@ -157,5 +82,25 @@ describe('Role-Based Navigation Gating (Navbar)', () => {
     expect(docLink.getAttribute('href')).toBe('https://github.com/karkir0003/mocksignal');
     expect(docLink.getAttribute('target')).toBe('_blank');
     expect(docLink.getAttribute('rel')).toContain('noopener');
+  });
+});
+
+describe('HomePage redirect for signed-in users', () => {
+  it.each([
+    ['admin', 'grading page'],
+    ['interviewer', 'grading page'],
+    ['candidate', 'sessions page'],
+  ] as const)('sends %s to the %s', (role, page) => {
+    mockAuth(role);
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/admin" element={<p>grading page</p>} />
+          <Route path="/history" element={<p>sessions page</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(screen.getByText(page)).toBeDefined();
   });
 });

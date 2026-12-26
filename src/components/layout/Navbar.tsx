@@ -1,10 +1,11 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { RoleBadge } from '../common/Badges';
-import { Award, LogOut, LogIn, ClipboardCheck, BookOpen, History, Sliders } from 'lucide-react';
+import { getPermittedTabs, getRequestedTab } from '../../lib/adminTabs';
+import { Award, LogOut, LogIn, History } from 'lucide-react';
 
 export function Navbar() {
-  const { user, profile, role, isAdmin, canGrade, signOut, isConfigured } = useAuth();
+  const { user, profile, role, capabilities, signOut, isConfigured } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -14,9 +15,9 @@ export function Navbar() {
   };
 
   const isActive = (path: string) => location.pathname === path;
-  const isQuestionBank = location.pathname === '/admin' && location.search.includes('tab=questions');
-  const isRubrics = location.pathname === '/admin' && location.search.includes('tab=rubrics');
-  const isGradeInterview = location.pathname === '/admin' && !isQuestionBank && !isRubrics;
+  const activeTabId = isActive('/admin')
+    ? getRequestedTab(new URLSearchParams(location.search)).id
+    : null;
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
@@ -40,49 +41,20 @@ export function Navbar() {
         <nav className="flex items-center gap-3 sm:gap-6">
           {user && (
             <div className="flex items-center gap-1 sm:gap-2">
-              {/* Interviewers & Admins can Grade and access Question Bank */}
-              {canGrade && (
-                <>
-                  <Link
-                    to="/admin"
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                      isGradeInterview
-                        ? 'bg-blue-50 text-blue-700'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                    }`}
-                  >
-                    <ClipboardCheck className="h-4 w-4" />
-                    <span className="hidden sm:inline">Grade Interview</span>
-                  </Link>
-
-                  <Link
-                    to="/admin?tab=questions"
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                      isQuestionBank
-                        ? 'bg-blue-50 text-blue-700'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                    }`}
-                  >
-                    <BookOpen className="h-4 w-4" />
-                    <span className="hidden sm:inline">Question Bank</span>
-                  </Link>
-                </>
-              )}
-
-              {/* Rubric calibration view is STRICTLY gated to admins */}
-              {isAdmin && (
+              {getPermittedTabs(capabilities).map(({ id, path, icon: Icon, navLabel }) => (
                 <Link
-                  to="/admin?tab=rubrics"
+                  key={id}
+                  to={path}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                    isRubrics
+                    id === activeTabId
                       ? 'bg-blue-50 text-blue-700'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                   }`}
                 >
-                  <Sliders className="h-4 w-4" />
-                  <span className="hidden sm:inline">Rubrics</span>
+                  <Icon className="h-4 w-4" />
+                  <span className="hidden sm:inline">{navLabel}</span>
                 </Link>
-              )}
+              ))}
 
               <Link
                 to="/history"
