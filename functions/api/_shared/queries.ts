@@ -378,3 +378,32 @@ export function submitEvaluation(
     }
   );
 }
+
+export interface SetUserRoleInput {
+  user_id: string;
+  role: 'candidate' | 'interviewer';
+  reason: string | null;
+}
+
+export interface SetUserRoleResult {
+  user_id: string;
+  role: 'candidate' | 'interviewer';
+  /** False when the user already had this role. */
+  changed: boolean;
+}
+
+/**
+ * Calls the `public.set_user_role` Postgres RPC using the caller's JWT.
+ * It repeats the admin check and records the change in `role_change_audit`.
+ */
+export function setUserRole(
+  config: SupabaseConfig,
+  params: { token: string; input: SetUserRoleInput }
+) {
+  const { input } = params;
+  return fetchSupabaseJson<SetUserRoleResult>(config, '/rest/v1/rpc/set_user_role', {
+    method: 'POST',
+    token: params.token,
+    body: { p_user_id: input.user_id, p_role: input.role, p_reason: input.reason },
+  });
+}

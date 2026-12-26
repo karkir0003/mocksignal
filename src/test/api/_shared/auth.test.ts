@@ -118,16 +118,19 @@ describe('auth (P-256 / ES256 JWKS)', () => {
       canGrade: true,
       canManageQuestions: true,
       canManageRubrics: true,
+      canManageRoles: true,
     });
     expect(computeCapabilities('interviewer')).toEqual({
       canGrade: true,
       canManageQuestions: false,
       canManageRubrics: false,
+      canManageRoles: false,
     });
     expect(computeCapabilities('candidate')).toEqual({
       canGrade: false,
       canManageQuestions: false,
       canManageRubrics: false,
+      canManageRoles: false,
     });
   });
 

@@ -185,15 +185,15 @@ describe('GET /api/v1/auth/profile', () => {
   it.each([
     {
       role: 'admin',
-      expectedCapabilities: { canGrade: true, canManageQuestions: true, canManageRubrics: true },
+      expectedCapabilities: { canGrade: true, canManageQuestions: true, canManageRubrics: true, canManageRoles: true },
     },
     {
       role: 'interviewer',
-      expectedCapabilities: { canGrade: true, canManageQuestions: false, canManageRubrics: false },
+      expectedCapabilities: { canGrade: true, canManageQuestions: false, canManageRubrics: false, canManageRoles: false },
     },
     {
       role: 'candidate',
-      expectedCapabilities: { canGrade: false, canManageQuestions: false, canManageRubrics: false },
+      expectedCapabilities: { canGrade: false, canManageQuestions: false, canManageRubrics: false, canManageRoles: false },
     },
   ])(
     'returns 200, Cache-Control: no-store, and exact capabilities for $role',

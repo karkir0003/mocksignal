@@ -22,9 +22,25 @@ import type { UserRole } from '../../../src/types';
  * - Can Grade: Is the user authorized to submit evaluations?
  * - Can Manage Questions: Is the user authorized to control the question bank?
  * - Can Manage Rubrics: Is the user able to enhance the rubric for a given interview type(s)? 
+ * - Can Manage Roles: Is the user authorized to make someone an interviewer or a candidate?
  */
 export const ROLE_CAPABILITIES: Record<UserRole, UserCapabilities> = {
-  admin: { canGrade: true, canManageQuestions: true, canManageRubrics: true },
-  interviewer: { canGrade: true, canManageQuestions: false, canManageRubrics: false },
-  candidate: { canGrade: false, canManageQuestions: false, canManageRubrics: false },
+  admin: {
+    canGrade: true,
+    canManageQuestions: true,
+    canManageRubrics: true,
+    canManageRoles: true,
+  },
+  interviewer: {
+    canGrade: true,
+    canManageQuestions: false,
+    canManageRubrics: false,
+    canManageRoles: false,
+  },
+  candidate: {
+    canGrade: false,
+    canManageQuestions: false,
+    canManageRubrics: false,
+    canManageRoles: false,
+  },
 };
