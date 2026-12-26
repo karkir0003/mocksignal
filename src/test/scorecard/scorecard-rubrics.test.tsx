@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { PublicScorecardPage, resolveTrackCriteriaMap } from '../../pages/PublicScorecardPage';
 import { ToastProvider } from '../../components/common/Toast';
+import { NO_CAPABILITIES } from '../../lib/permissions';
 import * as AuthModule from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 
@@ -73,6 +74,7 @@ describe('Public Candidate Scorecard: Rubric Benchmark Visualizations', () => {
       session: null,
       profile: null,
       role: null,
+      capabilities: NO_CAPABILITIES,
       isAdmin: false,
       isInterviewer: false,
       canGrade: false,

@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { User, Session } from '@supabase/supabase-js';
 import * as AuthModule from '../../contexts/AuthContext';
+import { NO_CAPABILITIES, ROLE_CAPABILITIES } from '../../lib/permissions';
 
 type AuthValue = ReturnType<typeof AuthModule.useAuth>;
 type Role = 'admin' | 'interviewer' | 'candidate';
@@ -18,6 +19,7 @@ export function buildAuthValue(role: Role | null, overrides: Partial<AuthValue> 
     session: signedIn ? ({} as Session) : null,
     profile: signedIn ? { id: `${role}-1`, email, role, created_at: '' } : null,
     role,
+    capabilities: role ? ROLE_CAPABILITIES[role] : NO_CAPABILITIES,
     isAdmin: role === 'admin',
     isInterviewer: role === 'interviewer',
     canGrade: role === 'admin' || role === 'interviewer',

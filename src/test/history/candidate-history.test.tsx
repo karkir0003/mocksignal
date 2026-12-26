@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CandidateHistoryPage, STAFF_SESSIONS_PAGE_SIZE } from '../../pages/CandidateHistoryPage';
+import { NO_CAPABILITIES } from '../../lib/permissions';
 import * as AuthModule from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 
@@ -154,6 +155,7 @@ function mockAuth(role: 'admin' | 'interviewer' | 'candidate', email: string) {
     session: mockSession,
     profile: { id: `user-${role}`, email, role, created_at: '' },
     role,
+    capabilities: NO_CAPABILITIES,
     isAdmin: role === 'admin',
     isInterviewer: role === 'interviewer',
     canGrade: role === 'admin' || role === 'interviewer',
