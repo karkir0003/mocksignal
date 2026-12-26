@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ADMIN_TABS } from './lib/adminTabs';
 import { AuthProvider } from './contexts/AuthContext';
 import { ToastProvider } from './components/common/Toast';
@@ -11,13 +11,6 @@ import { LoginPage } from './pages/LoginPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { PublicScorecardPage } from './pages/PublicScorecardPage';
 import { CandidateHistoryPage } from './pages/CandidateHistoryPage';
-
-/** Keeps old `/admin` and `/admin?tab=questions` links working. */
-function LegacyAdminRedirect() {
-  const [searchParams] = useSearchParams();
-  const tab = ADMIN_TABS.find(({ id }) => id === searchParams.get('tab')) ?? ADMIN_TABS[0];
-  return <Navigate to={tab.path} replace />;
-}
 
 export function AppRoutes() {
   return (
@@ -43,7 +36,6 @@ export function AppRoutes() {
           <Route key={id} path={path} element={null} />
         ))}
       </Route>
-      <Route path="/admin" element={<LegacyAdminRedirect />} />
       <Route
         path="/history"
         element={

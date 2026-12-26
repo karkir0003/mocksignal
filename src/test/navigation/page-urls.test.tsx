@@ -83,7 +83,7 @@ describe('Page URLs', () => {
     await expectUrl('/grade');
   });
 
-  it.each(['/grade', '/questions', '/rubrics', '/admin', '/admin?tab=questions'])(
+  it.each(['/grade', '/questions', '/rubrics'])(
     'sends candidates who open %s to /history',
     async (path) => {
       mockAuth('candidate');
@@ -100,20 +100,6 @@ describe('Page URLs', () => {
       await expectUrl(`/login?redirect=${encodeURIComponent(path)}`);
     }
   );
-
-  it.each([
-    ['/admin', '/grade'],
-    ['/admin?tab=grade', '/grade'],
-    ['/admin?tab=questions', '/questions'],
-    ['/admin?tab=rubrics', '/rubrics'],
-    ['/admin?tab=unknown', '/grade'],
-  ])('redirects the old URL %s to %s', async (oldUrl, newUrl) => {
-    mockAuth('admin');
-    renderAt(oldUrl);
-
-    expect(await heading(HEADINGS[newUrl])).toBeDefined();
-    await expectUrl(newUrl);
-  });
 
   it('switches pages without reloading the data', async () => {
     mockAuth('admin');
