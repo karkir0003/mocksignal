@@ -165,7 +165,7 @@ export function AdminDashboardPage() {
     document.title = `${currentTab.label} — MockSignal`;
   }, [currentTab.label]);
 
-  // Explain why a direct link to a tab the user cannot open showed grading instead, and fix the URL
+  // Redirect users away from pages they don't have permission to open
   useEffect(() => {
     if (!isTabPermitted && !isLoadingRefData) {
       showError('Restricted Access', `You don't have permission to open ${requestedTab.label}.`);
