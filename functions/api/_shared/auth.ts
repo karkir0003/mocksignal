@@ -30,9 +30,6 @@ export type AuthVerificationResult =
   | { ok: true; context: AuthenticatedContext }
   | { ok: false; status: 401 | 403 | 500 | 502; error: string };
 
-/** `email_confirmed_at` comes from Supabase Auth and is null until the user verifies their email. */
-type ProfileWithEmailStatus = Profile & { email_confirmed_at: string | null };
-
 const VALID_ROLES: ReadonlySet<string> = new Set(['admin', 'interviewer', 'candidate']);
 
 type RemoteJwks = ReturnType<typeof createRemoteJWKSet>;
@@ -145,7 +142,7 @@ export async function verifyBearerAuth(
       };
     }
 
-    const profileRes = await fetchSupabaseJson<ProfileWithEmailStatus[]>(
+    const profileRes = await fetchSupabaseJson<Profile[]>(
       config,
       `/rest/v1/profiles?id=eq.${encodeURIComponent(identity.sub)}&select=id,email,role,created_at,email_confirmed_at`,
       { token }
@@ -168,8 +165,8 @@ export async function verifyBearerAuth(
       };
     }
 
-    const { email_confirmed_at: emailConfirmedAt, ...profile } = profiles[0];
-    if (!emailConfirmedAt) {
+    const profile = profiles[0];
+    if (!profile.email_confirmed_at) {
       return {
         ok: false,
         status: 403,

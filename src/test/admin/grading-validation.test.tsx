@@ -104,7 +104,7 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
     vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
       user: { id: 'admin-1', email: 'admin@example.com' } as any,
       session: { access_token: 'fake-jwt' } as any,
-      profile: { id: 'admin-1', email: 'admin@example.com', role: 'admin', created_at: '' },
+      profile: { id: 'admin-1', email: 'admin@example.com', role: 'admin', created_at: '', email_confirmed_at: '' },
       role: 'admin',
       capabilities: ROLE_CAPABILITIES.admin,
       isAdmin: true,
