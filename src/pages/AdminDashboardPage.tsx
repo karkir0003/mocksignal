@@ -10,7 +10,8 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/common/Toast';
 import { trackEvent } from '../lib/analytics';
-import { Loader2, ClipboardCheck, BookOpen, Sliders } from 'lucide-react';
+import { ADMIN_TABS, getPermittedTabs, getRequestedTab, type AdminTabId } from '../lib/adminTabs';
+import { Loader2 } from 'lucide-react';
 import { GradingFormTab } from '../components/admin/GradingFormTab';
 import { QuestionBankTab } from '../components/admin/QuestionBankTab';
 import { RubricStudioTab } from '../components/admin/RubricStudioTab';
@@ -34,10 +35,6 @@ async function fetchRecentEvaluations(): Promise<AdminPastEvaluation[]> {
   const res = await fetchApi(endpoint, endpoint, { headers });
 
   if (!res.ok) {
-    if (res.status === 403) {
-      // `/api/v1/evaluations` is admin-only until Phase 4 adds `interviewer_id` scoping.
-      return [];
-    }
     throw new Error(`Failed to load recent evaluations: ${res.status}`);
   }
 
@@ -109,20 +106,19 @@ async function fetchAllActiveCriteria(
 
 
 export function AdminDashboardPage() {
+  const { capabilities } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tabParam = searchParams.get('tab');
-  const activeTab: 'grade' | 'questions' | 'rubrics' =
-    tabParam === 'questions' ? 'questions' : tabParam === 'rubrics' ? 'rubrics' : 'grade';
+  const permittedTabs = getPermittedTabs(capabilities);
+  const requestedTab = getRequestedTab(searchParams);
+  const isTabPermitted = capabilities[requestedTab.requires];
+  // StaffRoute already requires canGrade, so the default tab is always permitted here
+  const currentTab = isTabPermitted ? requestedTab : ADMIN_TABS[0];
+  const activeTab = currentTab.id;
 
-  const setActiveTab = (tab: 'grade' | 'questions' | 'rubrics') => {
-    if (tab === 'grade') {
-      setSearchParams({});
-    } else {
-      setSearchParams({ tab });
-    }
+  const setActiveTab = (tab: AdminTabId) => {
+    setSearchParams(tab === ADMIN_TABS[0].id ? {} : { tab });
   };
 
-  const { isAdmin } = useAuth();
   const { success, error: showError } = useToast();
 
   // Reference data from database
@@ -169,21 +165,16 @@ export function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
-    document.title =
-      activeTab === 'questions'
-        ? 'Question Bank — MockSignal'
-        : activeTab === 'rubrics'
-        ? 'Manage Rubrics — MockSignal'
-        : 'Grade Interview — MockSignal';
-  }, [activeTab]);
+    document.title = `${currentTab.label} — MockSignal`;
+  }, [currentTab.label]);
 
-  // Route tab security gate: Rubric management is strictly restricted to Admins
+  // Explain why a direct link to a tab the user cannot open showed grading instead, and clean up the URL
   useEffect(() => {
-    if (activeTab === 'rubrics' && !isAdmin && !isLoadingRefData) {
-      showError('Restricted Access', 'The rubric calibration studio is restricted to administrators.');
-      setActiveTab('grade');
+    if (!isTabPermitted && !isLoadingRefData) {
+      showError('Restricted Access', `You don't have permission to open ${requestedTab.label}.`);
+      setSearchParams({}, { replace: true });
     }
-  }, [activeTab, isAdmin, isLoadingRefData, showError]);
+  }, [isTabPermitted, requestedTab.label, isLoadingRefData, showError, setSearchParams]);
 
   useEffect(() => {
     fetchReferenceData();
@@ -216,65 +207,36 @@ export function AdminDashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pb-6 border-b border-slate-200">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-            {activeTab === 'grade'
-              ? 'Grade Mock Interview'
-              : activeTab === 'questions'
-              ? 'Question Bank'
-              : 'Rubric Calibration Studio'}
+            {currentTab.heading}
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            {activeTab === 'grade'
-              ? 'Evaluate candidate performance against calibrated 1-5 rubrics and publish shareable scorecards.'
-              : activeTab === 'questions'
-              ? 'Manage reusable focus questions and prompts across technical interview tracks.'
-              : 'Customize evaluation axes and calibrated 1–5 scale descriptions for interview tracks.'}
-          </p>
+          <p className="text-sm text-slate-600 mt-1">{currentTab.description}</p>
         </div>
 
         {/* Tab switchers */}
-        <div className="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 self-start sm:self-auto shadow-2xs">
-          <button
-            type="button"
-            onClick={() => setActiveTab('grade')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
-              activeTab === 'grade'
-                ? 'bg-white text-blue-600 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <ClipboardCheck className="h-4 w-4 text-blue-600" />
-            <span>Grade Interview</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('questions')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
-              activeTab === 'questions'
-                ? 'bg-white text-blue-600 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <BookOpen className="h-4 w-4 text-blue-600" />
-            <span>Question Bank</span>
-            <span className="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700">
-              {allQuestions.length}
-            </span>
-          </button>
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('rubrics')}
-              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                activeTab === 'rubrics'
-                  ? 'bg-white text-blue-600 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Sliders className="h-4 w-4 text-blue-600" />
-              <span>Manage Rubrics</span>
-            </button>
-          )}
-        </div>
+        {permittedTabs.length > 1 && (
+          <div className="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 self-start sm:self-auto shadow-2xs">
+            {permittedTabs.map(({ id, icon: Icon, label }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                  activeTab === id
+                    ? 'bg-white text-blue-600 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="h-4 w-4 text-blue-600" />
+                <span>{label}</span>
+                {id === 'questions' && (
+                  <span className="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700">
+                    {allQuestions.length}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Tab Panels */}
@@ -286,7 +248,7 @@ export function AdminDashboardPage() {
           setAllQuestions={setAllQuestions}
           onEvaluationPublished={fetchReferenceData}
           onRefreshQuestions={refreshQuestions}
-          canSaveToBank={isAdmin}
+          canSaveToBank={capabilities.canManageQuestions}
           copyPastLink={copyPastLink}
           copiedTokenId={copiedTokenId}
         />
@@ -305,7 +267,7 @@ export function AdminDashboardPage() {
           interviewTypes={interviewTypes}
           allCriteria={allCriteria}
           setAllCriteria={setAllCriteria}
-          isAdmin={isAdmin}
+          isAdmin={capabilities.canManageRubrics}
           onNavigateToGrade={() => setActiveTab('grade')}
         />
       )}

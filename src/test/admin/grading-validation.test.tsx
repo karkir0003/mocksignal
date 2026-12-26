@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AdminDashboardPage } from '../../pages/AdminDashboardPage';
 import { ToastProvider } from '../../components/common/Toast';
+import { ROLE_CAPABILITIES } from '../../lib/permissions';
 import * as AuthModule from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { mockAuth } from '../_shared/mock-auth';
@@ -105,6 +106,7 @@ describe('Grade Interview Page: Defaults & Required Field Validations', () => {
       session: { access_token: 'fake-jwt' } as any,
       profile: { id: 'admin-1', email: 'admin@example.com', role: 'admin', created_at: '' },
       role: 'admin',
+      capabilities: ROLE_CAPABILITIES.admin,
       isAdmin: true,
       isInterviewer: false,
       canGrade: true,

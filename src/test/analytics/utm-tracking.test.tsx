@@ -3,6 +3,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { PublicScorecardPage } from '../../pages/PublicScorecardPage';
 import { HomePage } from '../../pages/HomePage';
+import { NO_CAPABILITIES } from '../../lib/permissions';
 import * as AuthModule from '../../contexts/AuthContext';
 import * as AnalyticsModule from '../../lib/analytics';
 import { ToastProvider } from '../../components/common/Toast';
@@ -38,6 +39,7 @@ describe('Standardized UTM Attribution & Interaction Tracking', () => {
       session: null,
       profile: null,
       role: null,
+      capabilities: NO_CAPABILITIES,
       isAdmin: false,
       isInterviewer: false,
       canGrade: false,

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, useMemo, useRef, ReactN
 import { Session, User } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { fetchApi } from '../lib/apiClient';
+import { NO_CAPABILITIES, type UserCapabilities } from '../lib/permissions';
 import { Profile, UserRole } from '../types';
 
 interface AuthContextType {
@@ -9,6 +10,8 @@ interface AuthContextType {
   session: Session | null;
   profile: Profile | null;
   role: UserRole | null;
+  /** What the user may do, as returned by the API. Prefer this over checking roles. */
+  capabilities: UserCapabilities;
   isAdmin: boolean;
   isInterviewer: boolean;
   canGrade: boolean;
@@ -27,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [loadedCapabilities, setLoadedCapabilities] = useState<UserCapabilities>(NO_CAPABILITIES);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const lastLoadedTokenRef = useRef<string | null>(null);
   const inFlightFetchRef = useRef<{ token: string; promise: Promise<void> } | null>(null);
@@ -72,10 +76,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         const payload = (await res.json()) as {
           profile?: Profile;
+          capabilities?: UserCapabilities;
         };
 
         if (payload?.profile && isActive()) {
           setProfile(payload.profile);
+          setLoadedCapabilities(payload.capabilities ?? NO_CAPABILITIES);
           lastLoadedTokenRef.current = accessToken;
         }
       } catch (err) {
@@ -194,9 +200,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const capabilities = profile ? loadedCapabilities : NO_CAPABILITIES;
   const isAdmin = useMemo(() => profile?.role === 'admin', [profile]);
   const isInterviewer = useMemo(() => profile?.role === 'interviewer', [profile]);
-  const canGrade = useMemo(() => profile?.role === 'admin' || profile?.role === 'interviewer', [profile]);
+  const { canGrade } = capabilities;
   const role = useMemo(() => profile?.role ?? null, [profile]);
 
   return (
@@ -206,6 +213,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         profile,
         role,
+        capabilities,
         isAdmin,
         isInterviewer,
         canGrade,

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { LoginPage } from '../../pages/LoginPage';
+import { NO_CAPABILITIES, ROLE_CAPABILITIES } from '../../lib/permissions';
 import * as AuthModule from '../../contexts/AuthContext';
 import { ToastProvider } from '../../components/common/Toast';
 
@@ -17,6 +18,7 @@ describe('LoginPage Authentication & Error Recovery', () => {
       session: null,
       profile: null,
       role: null,
+      capabilities: NO_CAPABILITIES,
       isAdmin: false,
       isInterviewer: false,
       canGrade: false,
@@ -124,6 +126,7 @@ describe('LoginPage Authentication & Error Recovery', () => {
       session: {} as any,
       profile: { id: 'u1', email: 'candidate@test.com', role: 'candidate', created_at: '' },
       role: 'candidate',
+      capabilities: ROLE_CAPABILITIES.candidate,
       isAdmin: false,
       isInterviewer: false,
       canGrade: false,

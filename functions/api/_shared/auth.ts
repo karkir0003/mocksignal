@@ -1,16 +1,11 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 import { createMiddleware } from 'hono/factory';
 import { wrapTime } from 'hono/timing';
+import { ROLE_CAPABILITIES, type UserCapabilities } from '../../../src/lib/permissions';
 import type { Profile, UserRole } from '../../../src/types';
 import { getSupabaseConfig, type WorkerApiEnv } from './env';
 import { logError } from './log';
 import { fetchSupabaseJson } from './supabase';
-
-export interface UserCapabilities {
-  canGrade: boolean;
-  canManageQuestions: boolean;
-  canManageRubrics: boolean;
-}
 
 export interface AuthenticatedUser {
   id: string;
@@ -86,11 +81,7 @@ async function verifyJwtLocally(
  * Computes tiered role capabilities (ADMIN > INTERVIEWER > CANDIDATE).
  */
 export function computeCapabilities(role: UserRole): UserCapabilities {
-  return {
-    canGrade: role === 'admin' || role === 'interviewer',
-    canManageQuestions: role === 'admin',
-    canManageRubrics: role === 'admin',
-  };
+  return ROLE_CAPABILITIES[role];
 }
 
 /**
