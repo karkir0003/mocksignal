@@ -34,7 +34,7 @@ usersRoutes.use('*', requireAuth);
 
 /**
  * PATCH /api/v1/users/:id/role
- * Makes a user an interviewer or a candidate. Admins only; every change is recorded.
+ * Makes a user an interviewer or a candidate. Only admins can call this endpoint. Each change is audited
  */
 usersRoutes.patch('/:id/role', async (c) => {
   const { token, capabilities } = c.get('auth');
