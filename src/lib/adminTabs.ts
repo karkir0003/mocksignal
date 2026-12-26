@@ -1,4 +1,5 @@
 import { BookOpen, ClipboardCheck, Sliders, type LucideIcon } from 'lucide-react';
+import { matchPath } from 'react-router-dom';
 import type { UserCapabilities } from './permissions';
 
 export type AdminTabId = 'grade' | 'questions' | 'rubrics';
@@ -15,12 +16,12 @@ interface AdminTab {
   description: string;
 }
 
-/** Tabs on `/admin`, used by both the navbar and the page. The first one is the default. */
+/** Pages that share `AdminDashboardPage`, used by the routes, navbar and page. The first is the default. */
 export const ADMIN_TABS: AdminTab[] = [
   {
     id: 'grade',
     requires: 'canGrade',
-    path: '/admin',
+    path: '/grade',
     icon: ClipboardCheck,
     navLabel: 'Grade Interview',
     label: 'Grade Interview',
@@ -31,7 +32,7 @@ export const ADMIN_TABS: AdminTab[] = [
   {
     id: 'questions',
     requires: 'canManageQuestions',
-    path: '/admin?tab=questions',
+    path: '/questions',
     icon: BookOpen,
     navLabel: 'Question Bank',
     label: 'Question Bank',
@@ -41,7 +42,7 @@ export const ADMIN_TABS: AdminTab[] = [
   {
     id: 'rubrics',
     requires: 'canManageRubrics',
-    path: '/admin?tab=rubrics',
+    path: '/rubrics',
     icon: Sliders,
     navLabel: 'Rubrics',
     label: 'Manage Rubrics',
@@ -54,7 +55,7 @@ export function getPermittedTabs(capabilities: UserCapabilities): AdminTab[] {
   return ADMIN_TABS.filter((tab) => capabilities[tab.requires]);
 }
 
-/** The tab named by `?tab=`, or the default tab when it is missing or unknown. */
-export function getRequestedTab(searchParams: URLSearchParams): AdminTab {
-  return ADMIN_TABS.find((tab) => tab.id === searchParams.get('tab')) ?? ADMIN_TABS[0];
+/** `matchPath` follows the router's rules, so `/questions/` also matches. */
+export function findTabByPath(pathname: string): AdminTab | undefined {
+  return ADMIN_TABS.find((tab) => matchPath(tab.path, pathname));
 }

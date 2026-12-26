@@ -28,7 +28,7 @@ function renderGuarded(guarded: ReactNode, path: string, initialEntry = path) {
         <Route path={path.split('?')[0]} element={guarded} />
         <Route path="/login" element={<LocationProbe label="login" />} />
         <Route path="/history" element={<LocationProbe label="history" />} />
-        <Route path="/admin" element={<LocationProbe label="admin" />} />
+        <Route path="/grade" element={<LocationProbe label="grade" />} />
         <Route path="/r/:token" element={<LocationProbe label="scorecard" />} />
       </Routes>
     </MemoryRouter>
@@ -151,10 +151,10 @@ describe('GuestOnlyRoute', () => {
     expect(screen.getByText('login form')).toBeDefined();
   });
 
-  it.each(['admin', 'interviewer'] as const)('sends signed-in %s to /admin', (role) => {
+  it.each(['admin', 'interviewer'] as const)('sends signed-in %s to /grade', (role) => {
     mockAuth(role);
     renderGuarded(guarded, '/signin');
-    expect(location()).toBe('admin:/admin');
+    expect(location()).toBe('grade:/grade');
   });
 
   it('sends signed-in candidates to /history', () => {

@@ -26,7 +26,7 @@ export function LoginPage() {
   useEffect(() => {
     if (user && !isLoading) {
       const redirect = new URLSearchParams(location.search).get('redirect');
-      const destination = redirect || (role === 'candidate' ? '/history' : '/admin');
+      const destination = redirect || (role === 'candidate' ? '/history' : '/grade');
       navigate(destination, { replace: true });
     }
   }, [user, role, isLoading, location.search, navigate]);
@@ -73,7 +73,7 @@ export function LoginPage() {
     } else {
       success('Signed in', `Authenticated as ${targetEmail}`);
       const redirect = new URLSearchParams(location.search).get('redirect');
-      navigate(redirect || (targetEmail.includes('candidate') ? '/history' : '/admin'));
+      navigate(redirect || (targetEmail.includes('candidate') ? '/history' : '/grade'));
     }
   };
 

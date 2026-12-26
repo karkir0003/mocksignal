@@ -96,7 +96,7 @@ describe('HomePage redirect for signed-in users', () => {
       <MemoryRouter initialEntries={['/']}>
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/admin" element={<p>grading page</p>} />
+          <Route path="/grade" element={<p>grading page</p>} />
           <Route path="/history" element={<p>sessions page</p>} />
         </Routes>
       </MemoryRouter>
