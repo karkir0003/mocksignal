@@ -48,7 +48,7 @@ reportsRoutes.use('*', requireAuth);
  * and dispatches the candidate feedback report via Resend (or simulates when RESEND_API_KEY is unset).
  */
 reportsRoutes.post('/', async (c) => {
-  const { token, capabilities } = c.get('auth');
+  const { token, profile, capabilities } = c.get('auth');
   if (!capabilities.canGrade) {
     return c.json({ error: 'Forbidden: caller is not authorized' }, 403);
   }
@@ -71,13 +71,17 @@ reportsRoutes.post('/', async (c) => {
     return c.json({ error: 'Internal server error' }, 500);
   }
 
+  // RLS also lets interviewers read feedback they received, so limit reports to sessions they graded.
+  const ownerFilter =
+    profile.role === 'admin' ? '' : `&interviewer_id=eq.${encodeURIComponent(profile.id)}`;
+
   try {
     const evalRes = await wrapTime(
       c,
       'db_evaluation',
       fetchSupabaseJson<EvaluationLookupRow[]>(
         config,
-        `/rest/v1/evaluations?id=eq.${encodeURIComponent(evaluationId)}&select=id,public_token,interview_type_name,question_title,candidates(email,full_name)`,
+        `/rest/v1/evaluations?id=eq.${encodeURIComponent(evaluationId)}${ownerFilter}&select=id,public_token,interview_type_name,question_title,candidates(email,full_name)`,
         { token }
       ),
       'Evaluation lookup'
