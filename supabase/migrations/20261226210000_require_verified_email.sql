@@ -2,8 +2,6 @@
 
 -- As per Supabase docs: https://supabase.com/docs/guides/auth/passwords
 -- the production instance explicitly requires email to be verified and email_confirmed_at for verified emails is populated
-
--- This migration handles the read path for candidate's scores
 CREATE OR REPLACE FUNCTION public.verified_email()
 RETURNS text
 LANGUAGE sql
