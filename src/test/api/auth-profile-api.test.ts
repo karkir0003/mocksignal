@@ -53,6 +53,7 @@ describe('GET /api/v1/auth/profile', () => {
                 email,
                 role: 'candidate',
                 created_at: '2026-01-01T00:00:00Z',
+                email_confirmed_at: '2026-01-01T00:00:00Z',
               },
             ]),
             { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -167,6 +168,7 @@ describe('GET /api/v1/auth/profile', () => {
             email: 'user@example.com',
             role: 'superuser',
             created_at: '2026-01-01T00:00:00Z',
+            email_confirmed_at: '2026-01-01T00:00:00Z',
           },
         ]),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -206,6 +208,7 @@ describe('GET /api/v1/auth/profile', () => {
               email: 'user@example.com',
               role,
               created_at: '2026-01-01T00:00:00Z',
+              email_confirmed_at: '2026-01-01T00:00:00Z',
             },
           ]),
           { status: 200, headers: { 'Content-Type': 'application/json' } }

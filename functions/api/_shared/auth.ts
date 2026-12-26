@@ -30,6 +30,9 @@ export type AuthVerificationResult =
   | { ok: true; context: AuthenticatedContext }
   | { ok: false; status: 401 | 403 | 500 | 502; error: string };
 
+/** `email_confirmed_at` comes from Supabase Auth and is null until the user verifies their email. */
+type ProfileWithEmailStatus = Profile & { email_confirmed_at: string | null };
+
 const VALID_ROLES: ReadonlySet<string> = new Set(['admin', 'interviewer', 'candidate']);
 
 type RemoteJwks = ReturnType<typeof createRemoteJWKSet>;
@@ -142,10 +145,9 @@ export async function verifyBearerAuth(
       };
     }
 
-    // The database only returns the profile if the caller's email is verified
-    const profileRes = await fetchSupabaseJson<Profile[]>(
+    const profileRes = await fetchSupabaseJson<ProfileWithEmailStatus[]>(
       config,
-      `/rest/v1/profiles?id=eq.${encodeURIComponent(identity.sub)}&select=id,email,role,created_at`,
+      `/rest/v1/profiles?id=eq.${encodeURIComponent(identity.sub)}&select=id,email,role,created_at,email_confirmed_at`,
       { token }
     );
 
@@ -162,11 +164,19 @@ export async function verifyBearerAuth(
       return {
         ok: false,
         status: 403,
-        error: 'Forbidden: a known account with a verified email is required',
+        error: 'Forbidden: user profile not found',
       };
     }
 
-    const profile = profiles[0];
+    const { email_confirmed_at: emailConfirmedAt, ...profile } = profiles[0];
+    if (!emailConfirmedAt) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Forbidden: a verified email is required',
+      };
+    }
+
     if (!VALID_ROLES.has(profile.role)) {
       return {
         ok: false,

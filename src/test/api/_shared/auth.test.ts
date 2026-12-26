@@ -99,6 +99,7 @@ describe('auth (P-256 / ES256 JWKS)', () => {
               email: 'Profile@Example.com',
               role: 'interviewer',
               created_at: '2026-01-01T00:00:00Z',
+              email_confirmed_at: '2026-01-01T00:00:00Z',
             },
           ]),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -247,15 +248,17 @@ describe('auth (P-256 / ES256 JWKS)', () => {
     );
     expect(endpoints.length - protectedEndpoints.length).toBe(publicRoutes.length);
 
-    // The database returns no profile when the email is not verified
-    mockFetchRoutes({ profiles: () => new Response('[]', { status: 200 }) });
+    const unverifiedAdmin = { id: 'user-123', email: 'a@b.com', role: 'admin', email_confirmed_at: null };
+    mockFetchRoutes({
+      profiles: () => new Response(JSON.stringify([unverifiedAdmin]), { status: 200 }),
+    });
     const headers = { Authorization: `Bearer ${await signToken(privateKey)}` };
 
     for (const { method, path } of protectedEndpoints) {
       const res = await apiApp.request(path, { method, headers }, env);
       expect(res.status, `${method} ${path}`).toBe(403);
       expect(await res.json(), `${method} ${path}`).toEqual({
-        error: 'Forbidden: a known account with a verified email is required',
+        error: 'Forbidden: a verified email is required',
       });
     }
   });

@@ -618,14 +618,14 @@ BEGIN
         UPDATE auth.users SET email_confirmed_at = CASE WHEN v_verified THEN now() END WHERE id = v_user_id;
         PERFORM set_config('role', 'authenticated', true);
 
-        -- The API rejects any caller who cannot read their own profile
+        -- The API selects email_confirmed_at with the caller's profile and rejects NULL
         v_access := ARRAY[
-          EXISTS (SELECT 1 FROM public.profiles WHERE id = v_user_id),
+          EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = v_user_id AND p.email_confirmed_at IS NOT NULL),
           public.is_interviewer(),
           public.is_admin()
         ];
         IF v_access <> ARRAY[v_verified, v_verified AND v_role = 'interviewer', v_verified AND v_role = 'admin'] THEN
-          RAISE EXCEPTION 'RLS SECURITY BREACH: % with verified=% has profile/interviewer/admin access %', v_role, v_verified, v_access;
+          RAISE EXCEPTION 'RLS SECURITY BREACH: % with verified=% has verified/interviewer/admin %', v_role, v_verified, v_access;
         END IF;
 
         -- Graders get past the role check to input validation only when verified
@@ -642,6 +642,11 @@ BEGIN
         END IF;
       END LOOP;
     END LOOP;
+
+    -- Nobody, including an admin, can look up another account's status
+    IF EXISTS (SELECT 1 FROM public.profiles p WHERE p.id <> v_user_id AND p.email_confirmed_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: Caller can read when another account verified its email';
+    END IF;
 
     RAISE EXCEPTION '__VERIFIED_ROLE_TEST_ROLLBACK__';
   EXCEPTION

@@ -34,10 +34,23 @@ ALTER POLICY "Candidate read own scores" ON public.evaluation_scores
     WHERE c.email = (SELECT public.verified_email())
   ));
 
--- Every role needs a verified email. The API rejects callers who cannot read their own profile,
--- so an unverified user is blocked from every signed-in endpoint.
-ALTER POLICY "Users read own profile" ON public.profiles
-  USING (id = auth.uid() AND (SELECT public.verified_email()) IS NOT NULL);
+-- Lets the API select email_confirmed_at with the profile and reject unverified users in one request.
+-- Only answers for the caller's own profile; NULL for anyone else's.
+CREATE OR REPLACE FUNCTION public.email_confirmed_at(p public.profiles)
+RETURNS timestamptz
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT u.email_confirmed_at FROM auth.users u
+  WHERE u.id = p.id AND u.id = auth.uid();
+$$;
+
+REVOKE ALL ON FUNCTION public.email_confirmed_at(public.profiles) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.email_confirmed_at(public.profiles) TO authenticated;
+
+-- Admin and interviewer access also needs a verified email
 
 CREATE OR REPLACE FUNCTION public.is_admin()
 RETURNS boolean
