@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { LoginPage } from '../../pages/LoginPage';
-import { NO_CAPABILITIES, ROLE_CAPABILITIES } from '../../lib/permissions';
+import { ROLE_CAPABILITIES } from '../../../functions/api/_shared/permissions';
+import { NO_CAPABILITIES } from '../../lib/permissions';
 import * as AuthModule from '../../contexts/AuthContext';
 import { ToastProvider } from '../../components/common/Toast';
 

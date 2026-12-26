@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AdminDashboardPage } from '../../pages/AdminDashboardPage';
 import { ToastProvider } from '../../components/common/Toast';
-import { ROLE_CAPABILITIES } from '../../lib/permissions';
+import { ROLE_CAPABILITIES } from '../../../functions/api/_shared/permissions';
 import * as AuthModule from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { mockAuth } from '../_shared/mock-auth';

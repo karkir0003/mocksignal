@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import {
   InterviewType,
@@ -11,11 +11,11 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/common/Toast';
 import { trackEvent } from '../lib/analytics';
 import { ADMIN_TABS, findTabByPath, getPermittedTabs } from '../lib/adminTabs';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Lock } from 'lucide-react';
 import { GradingFormTab } from '../components/admin/GradingFormTab';
 import { QuestionBankTab } from '../components/admin/QuestionBankTab';
 import { RubricStudioTab } from '../components/admin/RubricStudioTab';
-import { fetchApi } from '../lib/apiClient';
+import { ApiError, fetchApi } from '../lib/apiClient';
 
 const RECENT_EVALUATIONS_LIMIT = 30;
 
@@ -35,7 +35,7 @@ async function fetchRecentEvaluations(): Promise<AdminPastEvaluation[]> {
   const res = await fetchApi(endpoint, endpoint, { headers });
 
   if (!res.ok) {
-    throw new Error(`Failed to load recent evaluations: ${res.status}`);
+    throw new ApiError('Failed to load recent evaluations', res.status);
   }
 
   const data = (await res.json()) as { evaluations?: AdminPastEvaluation[] };
@@ -56,7 +56,7 @@ async function fetchInterviewTypes(): Promise<InterviewType[]> {
 
   const res = await fetchApi('/api/v1/interview-types', '/api/v1/interview-types', { headers });
   if (!res.ok) {
-    throw new Error(`Failed to load interview types: ${res.status}`);
+    throw new ApiError('Failed to load interview types', res.status);
   }
 
   const data = (await res.json()) as { interview_types?: InterviewType[] };
@@ -77,7 +77,7 @@ async function fetchActiveQuestions(): Promise<Question[]> {
 
   const res = await fetchApi('/api/v1/questions', '/api/v1/questions', { headers });
   if (!res.ok) {
-    throw new Error(`Failed to load questions: ${res.status}`);
+    throw new ApiError('Failed to load questions', res.status);
   }
 
   const data = (await res.json()) as { questions?: Question[] };
@@ -94,7 +94,7 @@ async function fetchAllActiveCriteria(
         cache: 'no-store',
       });
       if (!res.ok) {
-        throw new Error(`Failed to load rubric criteria for ${type.name}: ${res.status}`);
+        throw new ApiError(`Failed to load rubric criteria for ${type.name}`, res.status);
       }
       const data = (await res.json()) as { criteria?: RubricCriterion[] };
       return Array.isArray(data.criteria) ? data.criteria : [];
@@ -124,6 +124,7 @@ export function AdminDashboardPage() {
   const [allQuestions, setAllQuestions] = useState<Question[]>([]);
   const [pastEvaluations, setPastEvaluations] = useState<AdminPastEvaluation[]>([]);
   const [isLoadingRefData, setIsLoadingRefData] = useState(true);
+  const [isForbidden, setIsForbidden] = useState(false);
   const [copiedTokenId, setCopiedTokenId] = useState<string | null>(null);
 
   // Fetch initial reference data
@@ -143,9 +144,14 @@ export function AdminDashboardPage() {
       setAllCriteria(criteria);
       setAllQuestions(questions);
       setPastEvaluations(recentEvals);
+      setIsForbidden(false);
     } catch (err: unknown) {
       const e = err as Error;
       console.error('Failed to load admin reference data:', e);
+      if (e instanceof ApiError && e.status === 403) {
+        setIsForbidden(true);
+        return;
+      }
       showError('Failed to load initial data', e.message);
     } finally {
       setIsLoadingRefData(false);
@@ -194,6 +200,19 @@ export function AdminDashboardPage() {
       <div className="min-h-[70vh] flex flex-col items-center justify-center gap-3">
         <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
         <p className="text-sm font-medium text-slate-500">Loading interview rubrics and questions...</p>
+      </div>
+    );
+  }
+
+  if (isForbidden) {
+    return (
+      <div className="min-h-[70vh] flex flex-col items-center justify-center gap-3 px-4 text-center">
+        <Lock className="h-8 w-8 text-slate-400" />
+        <h1 className="text-xl font-bold text-slate-900">You don't have permission to view this</h1>
+        <p className="text-sm text-slate-600">Ask an admin if you think you should have access.</p>
+        <Link to="/history" className="text-sm font-semibold text-blue-600 hover:text-blue-700">
+          Go to My Sessions
+        </Link>
       </div>
     );
   }

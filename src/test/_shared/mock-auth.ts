@@ -1,7 +1,8 @@
 import { vi } from 'vitest';
 import type { User, Session } from '@supabase/supabase-js';
 import * as AuthModule from '../../contexts/AuthContext';
-import { NO_CAPABILITIES, ROLE_CAPABILITIES } from '../../lib/permissions';
+import { ROLE_CAPABILITIES } from '../../../functions/api/_shared/permissions';
+import { NO_CAPABILITIES } from '../../lib/permissions';
 
 type AuthValue = ReturnType<typeof AuthModule.useAuth>;
 type Role = 'admin' | 'interviewer' | 'candidate';
