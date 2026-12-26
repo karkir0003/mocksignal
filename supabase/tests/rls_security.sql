@@ -291,7 +291,10 @@ BEGIN
     IF public.is_interviewer() THEN
       RAISE EXCEPTION 'SECURITY BREACH: is_interviewer() is true for a candidate';
     END IF;
-    UPDATE public.profiles SET role = 'interviewer' WHERE id = v_user_id;
+    BEGIN
+      UPDATE public.profiles SET role = 'interviewer' WHERE id = v_user_id;
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
     IF public.is_interviewer() THEN
       RAISE EXCEPTION 'SECURITY BREACH: Candidate promoted themselves to interviewer';
     END IF;
@@ -303,7 +306,10 @@ BEGIN
     IF NOT public.is_interviewer() OR public.is_admin() THEN
       RAISE EXCEPTION 'ROLE TEST FAILED: Interviewer must pass is_interviewer() and not is_admin()';
     END IF;
-    UPDATE public.profiles SET role = 'admin' WHERE id = v_user_id;
+    BEGIN
+      UPDATE public.profiles SET role = 'admin' WHERE id = v_user_id;
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
     IF public.is_admin() THEN
       RAISE EXCEPTION 'SECURITY BREACH: Interviewer promoted themselves to admin';
     END IF;
@@ -657,4 +663,138 @@ BEGIN
   END;
 
   RAISE NOTICE 'SUCCESS: All roles require a verified email!';
+END $$;
+
+-- ==============================================================================
+-- Role Changes And Their History (set_user_role, role_change_audit, #147)
+-- ==============================================================================
+DO $$
+DECLARE
+  v_admin_id   uuid := gen_random_uuid();
+  v_admin2_id  uuid := gen_random_uuid();
+  v_grader_id  uuid := gen_random_uuid();
+  v_user_id    uuid := gen_random_uuid();
+  v_unverified uuid := gen_random_uuid();
+  v_case       record;
+  v_result     jsonb;
+  v_errcode    text;
+  v_sql        text;
+  v_history    text[];
+BEGIN
+  BEGIN
+    INSERT INTO auth.users (id, email, email_confirmed_at) VALUES
+      (v_admin_id, 'role-admin@example.com', now()),
+      (v_admin2_id, 'role-admin2@example.com', now()),
+      (v_grader_id, 'role-grader@example.com', now()),
+      (v_user_id, 'role-user@example.com', now()),
+      (v_unverified, 'role-unverified@example.com', NULL);
+    UPDATE public.profiles SET role = 'admin' WHERE id IN (v_admin_id, v_admin2_id);
+    UPDATE public.profiles SET role = 'interviewer' WHERE id = v_grader_id;
+
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('role', 'authenticated', true);
+
+    -- Every refused change
+    FOR v_case IN SELECT * FROM (VALUES
+      ('a candidate promotes themselves',   v_user_id,   v_user_id,         'interviewer', '42501'),
+      ('an interviewer promotes a user',    v_grader_id, v_user_id,         'interviewer', '42501'),
+      ('the new role is admin',             v_admin_id,  v_user_id,         'admin',       '22023'),
+      ('the new role is missing',           v_admin_id,  v_user_id,         NULL,          '22023'),
+      ('the user does not exist',           v_admin_id,  gen_random_uuid(), 'interviewer', 'PT404'),
+      ('the user is another admin',         v_admin_id,  v_admin2_id,       'candidate',   '42501'),
+      ('an admin demotes themselves',       v_admin_id,  v_admin_id,        'candidate',   '42501'),
+      ('the user has no verified email',    v_admin_id,  v_unverified,      'interviewer', '42501')
+    ) AS t(description, caller, target, new_role, expected) LOOP
+      PERFORM set_config('request.jwt.claim.sub', v_case.caller::text, true);
+      v_errcode := NULL;
+      BEGIN
+        PERFORM public.set_user_role(v_case.target, v_case.new_role);
+      EXCEPTION WHEN OTHERS THEN v_errcode := SQLSTATE;
+      END;
+      IF v_errcode IS DISTINCT FROM v_case.expected THEN
+        RAISE EXCEPTION 'ROLE CHANGE BREACH: when %, expected % but got %', v_case.description, v_case.expected, COALESCE(v_errcode, 'success');
+      END IF;
+    END LOOP;
+
+    -- Promote, repeat (no change), demote
+    PERFORM set_config('request.jwt.claim.sub', v_admin_id::text, true);
+    v_result := public.set_user_role(v_user_id, 'interviewer', '  Joined the team  ');
+    IF v_result <> jsonb_build_object('user_id', v_user_id, 'role', 'interviewer', 'changed', true)
+      OR (SELECT role FROM public.profiles WHERE id = v_user_id) <> 'interviewer' THEN
+      RAISE EXCEPTION 'ROLE CHANGE FAILED: Promotion returned %', v_result;
+    END IF;
+    v_result := public.set_user_role(v_user_id, 'interviewer');
+    IF (v_result ->> 'changed')::boolean THEN
+      RAISE EXCEPTION 'ROLE CHANGE FAILED: Repeating a role counted as a change';
+    END IF;
+    PERFORM public.set_user_role(v_user_id, 'candidate');
+    IF (SELECT role FROM public.profiles WHERE id = v_user_id) <> 'candidate' THEN
+      RAISE EXCEPTION 'ROLE CHANGE FAILED: Demotion did not apply';
+    END IF;
+
+    -- The history has exactly the two real changes
+    SELECT array_agg(concat_ws('|', old_role, new_role, COALESCE(reason, 'none')) ORDER BY new_role DESC) INTO v_history
+    FROM public.role_change_audit WHERE actor_id = v_admin_id AND target_user_id = v_user_id;
+    IF v_history IS DISTINCT FROM ARRAY['candidate|interviewer|Joined the team', 'interviewer|candidate|none']
+      OR (SELECT count(*) FROM public.role_change_audit WHERE actor_id IN (v_admin_id, v_grader_id, v_user_id)) <> 2 THEN
+      RAISE EXCEPTION 'ROLE HISTORY FAILED: Recorded %', v_history;
+    END IF;
+
+    -- Even an admin cannot bypass or rewrite the history
+    FOREACH v_sql IN ARRAY ARRAY[
+      'UPDATE public.profiles SET role = ''interviewer''',
+      'TRUNCATE public.profiles CASCADE',
+      'INSERT INTO public.role_change_audit (target_user_id, actor_id, old_role, new_role) VALUES (gen_random_uuid(), gen_random_uuid(), ''a'', ''b'')',
+      'UPDATE public.role_change_audit SET reason = ''x''',
+      'DELETE FROM public.role_change_audit',
+      'TRUNCATE public.role_change_audit'
+    ] LOOP
+      v_errcode := NULL;
+      BEGIN
+        EXECUTE v_sql;
+      EXCEPTION WHEN insufficient_privilege THEN v_errcode := SQLSTATE;
+      END;
+      IF v_errcode IS NULL THEN
+        RAISE EXCEPTION 'ROLE HISTORY BREACH: An admin can run: %', v_sql;
+      END IF;
+    END LOOP;
+
+    -- Only admins can read it
+    PERFORM set_config('request.jwt.claim.sub', v_grader_id::text, true);
+    IF EXISTS (SELECT 1 FROM public.role_change_audit) THEN
+      RAISE EXCEPTION 'ROLE HISTORY BREACH: An interviewer can read role changes';
+    END IF;
+
+    -- Signed-out visitors can neither read it nor call the function
+    PERFORM set_config('role', 'anon', true);
+    FOREACH v_sql IN ARRAY ARRAY[
+      'SELECT 1 FROM public.role_change_audit',
+      'SELECT public.set_user_role(gen_random_uuid(), ''candidate'')'
+    ] LOOP
+      v_errcode := NULL;
+      BEGIN
+        EXECUTE v_sql;
+      EXCEPTION WHEN insufficient_privilege THEN GET STACKED DIAGNOSTICS v_errcode = MESSAGE_TEXT;
+      END;
+      IF v_errcode IS NULL OR v_errcode NOT LIKE 'permission denied%' THEN
+        RAISE EXCEPTION 'ROLE HISTORY BREACH: anon can run: % (%)', v_sql, v_errcode;
+      END IF;
+    END LOOP;
+
+    -- The history survives account deletion
+    PERFORM set_config('role', 'none', true);
+    DELETE FROM auth.users WHERE id = v_user_id;
+    IF (SELECT count(*) FROM public.role_change_audit WHERE target_user_id = v_user_id) <> 2 THEN
+      RAISE EXCEPTION 'ROLE HISTORY FAILED: Deleting a user removed their history';
+    END IF;
+
+    RAISE EXCEPTION '__ROLE_CHANGE_TEST_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__ROLE_CHANGE_TEST_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All role change and history assertions passed!';
 END $$;
