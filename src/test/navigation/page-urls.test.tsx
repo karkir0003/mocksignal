@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { AppRoutes } from '../../App';
 import { ToastProvider } from '../../components/common/Toast';
 import { Navbar } from '../../components/layout/Navbar';
-import { ROLE_CAPABILITIES } from '../../lib/permissions';
+import { ROLE_CAPABILITIES } from '../../../functions/api/_shared/permissions';
 import { mockAuth } from '../_shared/mock-auth';
 
 function CurrentUrl() {
@@ -116,6 +116,18 @@ describe('Page URLs', () => {
     await expectUrl('/rubrics');
     expect(loads()).toBe(1);
   });
+
+  it.each(['/grade', '/questions', '/rubrics'])(
+    'shows a permission message instead of an empty %s page when the API returns 403',
+    async (path) => {
+      mockAuth('admin');
+      vi.mocked(fetch).mockImplementation(async () => new Response('{}', { status: 403 }));
+      renderAt(path);
+
+      expect(await heading("You don't have permission to view this")).toBeDefined();
+      expect(screen.queryByRole('heading', { name: HEADINGS[path] })).toBeNull();
+    }
+  );
 
   it('follows permissions rather than the role name', async () => {
     mockAuth('interviewer', {

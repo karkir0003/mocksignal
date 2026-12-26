@@ -78,6 +78,17 @@ function dispatchApiTimingEvent(params: Record<string, unknown>): void {
   window.gtag('event', 'api_request_timed', params);
 }
 
+/** Thrown when an API response is not OK, so callers can react to the status code. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(`${message}: ${status}`);
+    this.name = 'ApiError';
+  }
+}
+
 /**
  * Wraps `fetch()` for internal Worker API endpoints and emits an anonymized
  * `api_request_timed` GA4 event using the static route template (never tokens or PII).

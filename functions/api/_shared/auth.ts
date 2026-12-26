@@ -1,10 +1,11 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 import { createMiddleware } from 'hono/factory';
 import { wrapTime } from 'hono/timing';
-import { ROLE_CAPABILITIES, type UserCapabilities } from '../../../src/lib/permissions';
+import type { UserCapabilities } from '../../../src/lib/permissions';
 import type { Profile, UserRole } from '../../../src/types';
 import { getSupabaseConfig, type WorkerApiEnv } from './env';
 import { logError } from './log';
+import { ROLE_CAPABILITIES } from './permissions';
 import { fetchSupabaseJson } from './supabase';
 
 export interface AuthenticatedUser {
