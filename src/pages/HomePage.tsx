@@ -13,7 +13,7 @@ export function HomePage() {
   }, []);
 
   if (!isLoading && user) {
-    return <Navigate to={canGrade ? '/admin' : '/history'} replace />;
+    return <Navigate to={canGrade ? '/grade' : '/history'} replace />;
   }
 
   return (

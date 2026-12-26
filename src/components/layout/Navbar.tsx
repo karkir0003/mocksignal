@@ -1,7 +1,7 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { RoleBadge } from '../common/Badges';
-import { getPermittedTabs, getRequestedTab } from '../../lib/adminTabs';
+import { findTabByPath, getPermittedTabs } from '../../lib/adminTabs';
 import { Award, LogOut, LogIn, History } from 'lucide-react';
 
 export function Navbar() {
@@ -15,9 +15,7 @@ export function Navbar() {
   };
 
   const isActive = (path: string) => location.pathname === path;
-  const activeTabId = isActive('/admin')
-    ? getRequestedTab(new URLSearchParams(location.search)).id
-    : null;
+  const activeTabId = findTabByPath(location.pathname)?.id;
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">

@@ -90,7 +90,7 @@ export function GuestOnlyRoute({ children }: { children: ReactNode }) {
     if (redirectUrl) {
       return <Navigate to={redirectUrl} replace />;
     }
-    return <Navigate to={canGrade ? '/admin' : '/history'} replace />;
+    return <Navigate to={canGrade ? '/grade' : '/history'} replace />;
   }
 
   return <>{children}</>;

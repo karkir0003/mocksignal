@@ -46,7 +46,7 @@ This document provides instructions, architectural boundaries, security policies
 ### Component & TypeScript Standards
 - **Named Functional Components**: Always export named components (`export function ComponentName()`). Avoid default exports.
 - **Strict Typing**: Zero tolerance for build-breaking TypeScript errors. Never introduce loose `any` types where models exist in `src/types/`. Always run `yarn typecheck` (`tsc -b`) to verify.
-- **URL Search Params for State**: When implementing multi-tab dashboards (e.g. `/admin?tab=questions`), sync active tabs with URL search params so views are shareable and refresh-safe.
+- **URLs**: Give each page its own path (`/grade`, `/questions`, `/rubrics`, `/history`) and list the permission it needs in `src/lib/adminTabs.ts`. Use URL search params for state within a page, so views are shareable and refresh-safe.
 - **Icons**: Use `lucide-react` icons. Maintain consistent sizing (`h-4 w-4` for standard buttons, `h-3.5 w-3.5` for compact badges).
 - **Styling**: Use utility Tailwind CSS classes matching the clean, modern engineering theme (slate neutral borders, emerald accents for success, blue accents for LLD, purple for AI Coding, amber for warnings).
 
@@ -71,7 +71,7 @@ This document provides instructions, architectural boundaries, security policies
 ### Local Development & Testing Workflow
 - **One-Command Dev Environment**: `yarn dev:local` boots local Supabase with the latest production snapshot (`supabase/seed.sql`) and synthetic dev users (`supabase/dev-users.sql`), auto-configures `.env.local` dynamically, and launches Vite on `http://localhost:5173`.
 - **Pre-Seeded Synthetic Test Accounts (Password: `password123`)**:
-  - `admin@mocksignal.local`: Full permissions across `/admin`, rubrics, question bank, and grading.
+  - `admin@mocksignal.local`: Full permissions across grading (`/grade`), question bank (`/questions`), and rubrics (`/rubrics`).
   - `interviewer@mocksignal.local`: Grader permissions for evaluating sessions.
   - `candidate@mocksignal.local`: Pre-seeded with 2 graded mock interview scorecards (Splitwise & LRU Cache) viewable at `/history`.
 - **1-Click Dev Quick-Login**: In development mode, `/login` displays the `<DevQuickLogin />` panel with 1-click authentication buttons for all three roles.

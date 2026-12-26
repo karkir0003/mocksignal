@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import {
   InterviewType,
@@ -10,7 +10,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/common/Toast';
 import { trackEvent } from '../lib/analytics';
-import { ADMIN_TABS, getPermittedTabs, getRequestedTab, type AdminTabId } from '../lib/adminTabs';
+import { ADMIN_TABS, findTabByPath, getPermittedTabs } from '../lib/adminTabs';
 import { Loader2 } from 'lucide-react';
 import { GradingFormTab } from '../components/admin/GradingFormTab';
 import { QuestionBankTab } from '../components/admin/QuestionBankTab';
@@ -107,17 +107,14 @@ async function fetchAllActiveCriteria(
 
 export function AdminDashboardPage() {
   const { capabilities } = useAuth();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const permittedTabs = getPermittedTabs(capabilities);
-  const requestedTab = getRequestedTab(searchParams);
+  const requestedTab = findTabByPath(pathname) ?? ADMIN_TABS[0];
   const isTabPermitted = capabilities[requestedTab.requires];
   // StaffRoute already requires canGrade, so the default tab is always permitted here
   const currentTab = isTabPermitted ? requestedTab : ADMIN_TABS[0];
   const activeTab = currentTab.id;
-
-  const setActiveTab = (tab: AdminTabId) => {
-    setSearchParams(tab === ADMIN_TABS[0].id ? {} : { tab });
-  };
 
   const { success, error: showError } = useToast();
 
@@ -168,13 +165,13 @@ export function AdminDashboardPage() {
     document.title = `${currentTab.label} — MockSignal`;
   }, [currentTab.label]);
 
-  // Explain why a direct link to a tab the user cannot open showed grading instead, and clean up the URL
+  // Redirect users away from pages they don't have permission to open
   useEffect(() => {
     if (!isTabPermitted && !isLoadingRefData) {
       showError('Restricted Access', `You don't have permission to open ${requestedTab.label}.`);
-      setSearchParams({}, { replace: true });
+      navigate(ADMIN_TABS[0].path, { replace: true });
     }
-  }, [isTabPermitted, requestedTab.label, isLoadingRefData, showError, setSearchParams]);
+  }, [isTabPermitted, requestedTab.label, isLoadingRefData, showError, navigate]);
 
   useEffect(() => {
     fetchReferenceData();
@@ -215,11 +212,11 @@ export function AdminDashboardPage() {
         {/* Tab switchers */}
         {permittedTabs.length > 1 && (
           <div className="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 self-start sm:self-auto shadow-2xs">
-            {permittedTabs.map(({ id, icon: Icon, label }) => (
+            {permittedTabs.map(({ id, path, icon: Icon, label }) => (
               <button
                 key={id}
                 type="button"
-                onClick={() => setActiveTab(id)}
+                onClick={() => navigate(path)}
                 className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
                   activeTab === id
                     ? 'bg-white text-blue-600 shadow-xs'
@@ -268,7 +265,7 @@ export function AdminDashboardPage() {
           allCriteria={allCriteria}
           setAllCriteria={setAllCriteria}
           isAdmin={capabilities.canManageRubrics}
-          onNavigateToGrade={() => setActiveTab('grade')}
+          onNavigateToGrade={() => navigate(ADMIN_TABS[0].path)}
         />
       )}
     </div>

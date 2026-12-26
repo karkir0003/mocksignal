@@ -29,10 +29,10 @@ afterEach(() => {
 
 describe('Navbar', () => {
   it.each([
-    ['/admin', 'Grade Interview'],
-    ['/admin?tab=grade', 'Grade Interview'],
-    ['/admin?tab=questions', 'Question Bank'],
-    ['/admin?tab=rubrics', 'Rubrics'],
+    ['/grade', 'Grade Interview'],
+    ['/questions', 'Question Bank'],
+    ['/questions/', 'Question Bank'],
+    ['/rubrics', 'Rubrics'],
     ['/history', 'My Sessions'],
   ])('highlights only the active tab at %s', (entry, activeLabel) => {
     mockAuth('admin');
@@ -48,9 +48,9 @@ describe('Navbar', () => {
     mockAuth('admin');
     renderNavbar();
 
-    expect(linkFor('Grade Interview').getAttribute('href')).toBe('/admin');
-    expect(linkFor('Question Bank').getAttribute('href')).toBe('/admin?tab=questions');
-    expect(linkFor('Rubrics').getAttribute('href')).toBe('/admin?tab=rubrics');
+    expect(linkFor('Grade Interview').getAttribute('href')).toBe('/grade');
+    expect(linkFor('Question Bank').getAttribute('href')).toBe('/questions');
+    expect(linkFor('Rubrics').getAttribute('href')).toBe('/rubrics');
     expect(linkFor('My Sessions').getAttribute('href')).toBe('/history');
   });
 
