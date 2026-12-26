@@ -7,6 +7,7 @@ import {
   verifyBearerAuth,
   type WorkerHonoEnv,
 } from '../../../../functions/api/_shared/auth';
+import { apiApp } from '../../../../functions/api/app';
 import type { WorkerApiEnv } from '../../../../functions/api/_shared/env';
 
 const SUPABASE_URL = 'https://example.supabase.co';
@@ -98,6 +99,7 @@ describe('auth (P-256 / ES256 JWKS)', () => {
               email: 'Profile@Example.com',
               role: 'interviewer',
               created_at: '2026-01-01T00:00:00Z',
+              email_confirmed_at: '2026-01-01T00:00:00Z',
             },
           ]),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -231,6 +233,34 @@ describe('auth (P-256 / ES256 JWKS)', () => {
         env
       )
     ).toMatchObject({ ok: false, status: 502 });
+  });
+
+  it('blocks users without a verified email from every endpoint that is not public', async () => {
+    const publicRoutes = [
+      'GET /api/v1/health',
+      'GET /api/v1/scorecards/:token',
+      'GET /api/v1/rubrics/:interview_type_id',
+    ];
+    // Middleware is registered as ALL, so what remains are the endpoints themselves
+    const endpoints = apiApp.routes.filter((route) => route.method !== 'ALL');
+    const protectedEndpoints = endpoints.filter(
+      ({ method, path }) => !publicRoutes.includes(`${method} ${path}`)
+    );
+    expect(endpoints.length - protectedEndpoints.length).toBe(publicRoutes.length);
+
+    const unverifiedAdmin = { id: 'user-123', email: 'a@b.com', role: 'admin', email_confirmed_at: null };
+    mockFetchRoutes({
+      profiles: () => new Response(JSON.stringify([unverifiedAdmin]), { status: 200 }),
+    });
+    const headers = { Authorization: `Bearer ${await signToken(privateKey)}` };
+
+    for (const { method, path } of protectedEndpoints) {
+      const res = await apiApp.request(path, { method, headers }, env);
+      expect(res.status, `${method} ${path}`).toBe(403);
+      expect(await res.json(), `${method} ${path}`).toEqual({
+        error: 'Forbidden: a verified email is required',
+      });
+    }
   });
 
   it('requireAuth sets WWW-Authenticate on 401 and populates c.var.auth on success', async () => {

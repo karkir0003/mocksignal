@@ -16,8 +16,10 @@ DECLARE
   v_count int;
 BEGIN
   -- 1. Setup / Lookup synthetic test accounts
-  SELECT id INTO v_admin_id FROM public.profiles WHERE role = 'admin' LIMIT 1;
-  SELECT id INTO v_candidate_id FROM public.profiles WHERE role = 'candidate' LIMIT 1;
+  SELECT id INTO v_admin_id FROM public.profiles
+  WHERE role = 'admin' AND id IN (SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL) LIMIT 1;
+  SELECT id INTO v_candidate_id FROM public.profiles
+  WHERE role = 'candidate' AND id IN (SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL) LIMIT 1;
   SELECT id INTO v_test_criterion_id FROM public.rubric_criteria LIMIT 1;
 
   IF v_admin_id IS NULL OR v_candidate_id IS NULL THEN
@@ -159,8 +161,10 @@ DECLARE
   v_count             int;
   v_denied            boolean;
 BEGIN
-  SELECT id INTO v_admin_id FROM public.profiles WHERE role = 'admin' LIMIT 1;
-  SELECT id INTO v_candidate_id FROM public.profiles WHERE role = 'candidate' LIMIT 1;
+  SELECT id INTO v_admin_id FROM public.profiles
+  WHERE role = 'admin' AND id IN (SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL) LIMIT 1;
+  SELECT id INTO v_candidate_id FROM public.profiles
+  WHERE role = 'candidate' AND id IN (SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL) LIMIT 1;
   SELECT id INTO v_track_id FROM public.interview_types WHERE is_active = true LIMIT 1;
   SELECT id INTO v_test_question_id FROM public.questions LIMIT 1;
 
@@ -254,8 +258,10 @@ DECLARE
   v_role        text;
   v_errcode     text;
 BEGIN
-  SELECT id INTO v_admin_id FROM public.profiles WHERE role = 'admin' LIMIT 1;
-  SELECT id INTO v_user_id FROM public.profiles WHERE role = 'candidate' LIMIT 1;
+  SELECT id INTO v_admin_id FROM public.profiles
+  WHERE role = 'admin' AND id IN (SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL) LIMIT 1;
+  SELECT id INTO v_user_id FROM public.profiles
+  WHERE role = 'candidate' AND id IN (SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL) LIMIT 1;
   IF v_admin_id IS NULL OR v_user_id IS NULL THEN
     RAISE EXCEPTION 'ROLE TEST SETUP FAILED: Missing admin or candidate profile';
   END IF;
@@ -338,15 +344,16 @@ DECLARE
   v_count    int;
   v_errcode  text;
 BEGIN
-  SELECT id INTO v_admin_id FROM public.profiles WHERE role = 'admin' LIMIT 1;
+  SELECT id INTO v_admin_id FROM public.profiles
+  WHERE role = 'admin' AND id IN (SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL) LIMIT 1;
   SELECT id INTO v_track_id FROM public.interview_types LIMIT 1;
   IF v_admin_id IS NULL OR v_track_id IS NULL THEN
     RAISE EXCEPTION 'SESSION TEST SETUP FAILED: Missing admin or interview type';
   END IF;
 
   BEGIN
-    INSERT INTO auth.users (id, email) VALUES
-      (v_a_id, 'rls-interviewer-a@example.com'), (v_b_id, 'rls-interviewer-b@example.com');
+    INSERT INTO auth.users (id, email, email_confirmed_at) VALUES
+      (v_a_id, 'rls-interviewer-a@example.com', now()), (v_b_id, 'rls-interviewer-b@example.com', now());
     UPDATE public.profiles SET role = 'interviewer' WHERE id IN (v_a_id, v_b_id);
 
     INSERT INTO public.candidates (email, full_name)
@@ -459,14 +466,15 @@ DECLARE
   v_total      int;
   v_count      int;
 BEGIN
-  SELECT id INTO v_admin_id FROM public.profiles WHERE role = 'admin' LIMIT 1;
+  SELECT id INTO v_admin_id FROM public.profiles
+  WHERE role = 'admin' AND id IN (SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL) LIMIT 1;
   SELECT id INTO v_track_id FROM public.interview_types LIMIT 1;
   IF v_admin_id IS NULL OR v_track_id IS NULL THEN
     RAISE EXCEPTION 'QUESTION READ TEST SETUP FAILED: Missing admin or interview type';
   END IF;
 
   BEGIN
-    INSERT INTO auth.users (id, email) VALUES (v_user_id, 'rls-question-reader@example.com');
+    INSERT INTO auth.users (id, email, email_confirmed_at) VALUES (v_user_id, 'rls-question-reader@example.com', now());
     INSERT INTO public.questions (interview_type_id, title, is_active)
     VALUES (v_track_id, 'Read Test Active 9999', true);
     INSERT INTO public.questions (interview_type_id, title, is_active)
@@ -508,4 +516,145 @@ BEGIN
   END;
 
   RAISE NOTICE 'SUCCESS: All question bank read assertions passed!';
+END $$;
+
+-- ==============================================================================
+-- Verified Email Requirement (candidates, evaluations, evaluation_scores, #55)
+-- ==============================================================================
+DO $$
+DECLARE
+  v_admin_id uuid;
+  v_user_id  uuid := gen_random_uuid();
+  v_other_id uuid := gen_random_uuid();
+  v_track_id uuid;
+  v_cand_id  uuid;
+  v_eval_id  uuid;
+  v_seen     int[];
+  c_email    constant text := 'rls-verify@example.com';
+BEGIN
+  SELECT id INTO v_admin_id FROM public.profiles
+  WHERE role = 'admin' AND id IN (SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL) LIMIT 1;
+  SELECT id INTO v_track_id FROM public.interview_types LIMIT 1;
+  IF v_admin_id IS NULL OR v_track_id IS NULL THEN
+    RAISE EXCEPTION 'VERIFIED EMAIL TEST SETUP FAILED: Missing admin or interview type';
+  END IF;
+
+  BEGIN
+    -- The user claims to be verified in user_metadata, which users can edit themselves
+    INSERT INTO auth.users (id, email, email_confirmed_at, raw_user_meta_data) VALUES
+      (v_user_id, 'RLS-Verify@example.com', NULL, '{"email_verified": true}'),
+      (v_other_id, 'rls-verify-other@example.com', now(), '{}');
+
+    INSERT INTO public.candidates (email, full_name)
+    VALUES (c_email, 'Verify Test') RETURNING id INTO v_cand_id;
+    INSERT INTO public.evaluations (candidate_id, interviewer_id, interview_type_id, interview_type_name, question_title, hireability, overall_feedback)
+    VALUES (v_cand_id, v_admin_id, v_track_id, 'T', 'Q', 'Hire', 'F') RETURNING id INTO v_eval_id;
+    INSERT INTO public.evaluation_scores (evaluation_id, criterion_key, criterion_label, score, justification)
+    VALUES (v_eval_id, 'k', 'K', 4, 'J');
+
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('request.jwt.claim.sub', v_user_id::text, true);
+    PERFORM set_config('request.jwt.claims', json_build_object(
+      'sub', v_user_id, 'role', 'authenticated', 'email', c_email,
+      'user_metadata', json_build_object('email_verified', true))::text, true);
+
+    -- Unconfirmed: sees nothing, whatever the token says
+    PERFORM set_config('role', 'authenticated', true);
+    SELECT ARRAY[(SELECT count(*) FROM public.candidates), (SELECT count(*) FROM public.evaluations),
+                 (SELECT count(*) FROM public.evaluation_scores)] INTO v_seen;
+    IF v_seen <> ARRAY[0, 0, 0] THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: Unconfirmed email reads candidates/evaluations/scores %', v_seen;
+    END IF;
+
+    -- Confirmed: sees their own feedback
+    PERFORM set_config('role', 'none', true);
+    UPDATE auth.users SET email_confirmed_at = now() WHERE id = v_user_id;
+    PERFORM set_config('role', 'authenticated', true);
+    SELECT ARRAY[(SELECT count(*) FROM public.candidates), (SELECT count(*) FROM public.evaluations),
+                 (SELECT count(*) FROM public.evaluation_scores)] INTO v_seen;
+    IF v_seen <> ARRAY[1, 1, 1] THEN
+      RAISE EXCEPTION 'ACCESS ISSUE: Confirmed email reads candidates/evaluations/scores %, expected 1 each', v_seen;
+    END IF;
+
+    -- A different confirmed account sees nothing, even with the email in its token
+    PERFORM set_config('request.jwt.claim.sub', v_other_id::text, true);
+    PERFORM set_config('request.jwt.claims', json_build_object(
+      'sub', v_other_id, 'role', 'authenticated', 'email', c_email)::text, true);
+    IF EXISTS (SELECT 1 FROM public.evaluations) THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: Access follows the token email instead of the account email';
+    END IF;
+
+    RAISE EXCEPTION '__VERIFIED_EMAIL_TEST_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__VERIFIED_EMAIL_TEST_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All verified email assertions passed!';
+END $$;
+
+-- ==============================================================================
+-- Verified Email Requirement For Every Role (#55)
+-- ==============================================================================
+DO $$
+DECLARE
+  v_user_id  uuid := gen_random_uuid();
+  v_role     text;
+  v_verified boolean;
+  v_access   boolean[];
+  v_message  text;
+BEGIN
+  BEGIN
+    INSERT INTO auth.users (id, email) VALUES (v_user_id, 'rls-verify-role@example.com');
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('request.jwt.claim.sub', v_user_id::text, true);
+
+    FOREACH v_role IN ARRAY ARRAY['candidate', 'interviewer', 'admin'] LOOP
+      FOREACH v_verified IN ARRAY ARRAY[false, true] LOOP
+        PERFORM set_config('role', 'none', true);
+        UPDATE public.profiles SET role = v_role WHERE id = v_user_id;
+        UPDATE auth.users SET email_confirmed_at = CASE WHEN v_verified THEN now() END WHERE id = v_user_id;
+        PERFORM set_config('role', 'authenticated', true);
+
+        -- The API selects email_confirmed_at with the caller's profile and rejects NULL
+        v_access := ARRAY[
+          EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = v_user_id AND p.email_confirmed_at IS NOT NULL),
+          public.is_interviewer(),
+          public.is_admin()
+        ];
+        IF v_access <> ARRAY[v_verified, v_verified AND v_role = 'interviewer', v_verified AND v_role = 'admin'] THEN
+          RAISE EXCEPTION 'RLS SECURITY BREACH: % with verified=% has verified/interviewer/admin %', v_role, v_verified, v_access;
+        END IF;
+
+        -- Graders get past the role check to input validation only when verified
+        BEGIN
+          PERFORM public.submit_evaluation(
+            p_candidate_email => '', p_candidate_name => '', p_interview_type_id => NULL,
+            p_question_id => NULL, p_question_title => NULL, p_save_question_to_bank => false,
+            p_hireability => '', p_overall_feedback => '', p_interviewed_at => NULL, p_scores => '[]'::jsonb);
+          v_message := NULL;
+        EXCEPTION WHEN insufficient_privilege OR invalid_parameter_value THEN v_message := SQLERRM;
+        END;
+        IF (v_message = 'Invalid candidate email') IS DISTINCT FROM (v_verified AND v_role <> 'candidate') THEN
+          RAISE EXCEPTION 'RLS SECURITY BREACH: % with verified=% calling submit_evaluation got: %', v_role, v_verified, v_message;
+        END IF;
+      END LOOP;
+    END LOOP;
+
+    -- Nobody, including an admin, can look up another account's status
+    IF EXISTS (SELECT 1 FROM public.profiles p WHERE p.id <> v_user_id AND p.email_confirmed_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'RLS SECURITY BREACH: Caller can read when another account verified its email';
+    END IF;
+
+    RAISE EXCEPTION '__VERIFIED_ROLE_TEST_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__VERIFIED_ROLE_TEST_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All roles require a verified email!';
 END $$;

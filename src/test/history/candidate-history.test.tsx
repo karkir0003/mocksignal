@@ -153,7 +153,7 @@ function mockAuth(role: 'admin' | 'interviewer' | 'candidate', email: string) {
   vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
     user: { id: `user-${role}`, email } as any,
     session: mockSession,
-    profile: { id: `user-${role}`, email, role, created_at: '' },
+    profile: { id: `user-${role}`, email, role, created_at: '', email_confirmed_at: '' },
     role,
     capabilities: NO_CAPABILITIES,
     isAdmin: role === 'admin',

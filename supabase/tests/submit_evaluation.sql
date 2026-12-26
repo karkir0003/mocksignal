@@ -28,8 +28,10 @@ DECLARE
   v_rollback_question text := 'RPC Rollback Question 9999';
 BEGIN
   -- Setup synthetic accounts and active track/rubric data
-  SELECT id INTO v_admin_id FROM public.profiles WHERE role = 'admin' LIMIT 1;
-  SELECT id INTO v_candidate_id FROM public.profiles WHERE role = 'candidate' LIMIT 1;
+  SELECT id INTO v_admin_id FROM public.profiles
+  WHERE role = 'admin' AND id IN (SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL) LIMIT 1;
+  SELECT id INTO v_candidate_id FROM public.profiles
+  WHERE role = 'candidate' AND id IN (SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL) LIMIT 1;
 
   SELECT it.id
     INTO v_track_id
@@ -369,9 +371,11 @@ DECLARE
   v_title           text := 'Interviewer Test Prompt 9999';
   v_email           text := 'interviewer-rpc-test@example.com';
 BEGIN
-  SELECT id INTO v_admin_id FROM public.profiles WHERE role = 'admin' LIMIT 1;
+  SELECT id INTO v_admin_id FROM public.profiles
+  WHERE role = 'admin' AND id IN (SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL) LIMIT 1;
   SELECT id, email INTO v_interviewer_id, v_interviewer_email
-  FROM public.profiles WHERE role = 'candidate' LIMIT 1;
+  FROM public.profiles
+  WHERE role = 'candidate' AND id IN (SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL) LIMIT 1;
 
   SELECT rc.interview_type_id,
          jsonb_agg(jsonb_build_object('criterion_key', rc.criterion_key, 'score', 4))

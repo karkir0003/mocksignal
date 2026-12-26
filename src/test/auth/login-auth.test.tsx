@@ -124,7 +124,7 @@ describe('LoginPage Authentication & Error Recovery', () => {
     vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
       user: { id: 'u1', email: 'candidate@test.com' } as any,
       session: {} as any,
-      profile: { id: 'u1', email: 'candidate@test.com', role: 'candidate', created_at: '' },
+      profile: { id: 'u1', email: 'candidate@test.com', role: 'candidate', created_at: '', email_confirmed_at: '' },
       role: 'candidate',
       capabilities: ROLE_CAPABILITIES.candidate,
       isAdmin: false,

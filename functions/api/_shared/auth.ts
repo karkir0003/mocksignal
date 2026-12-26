@@ -144,7 +144,7 @@ export async function verifyBearerAuth(
 
     const profileRes = await fetchSupabaseJson<Profile[]>(
       config,
-      `/rest/v1/profiles?id=eq.${encodeURIComponent(identity.sub)}&select=id,email,role,created_at`,
+      `/rest/v1/profiles?id=eq.${encodeURIComponent(identity.sub)}&select=id,email,role,created_at,email_confirmed_at`,
       { token }
     );
 
@@ -166,6 +166,14 @@ export async function verifyBearerAuth(
     }
 
     const profile = profiles[0];
+    if (!profile.email_confirmed_at) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Forbidden: a verified email is required',
+      };
+    }
+
     if (!VALID_ROLES.has(profile.role)) {
       return {
         ok: false,
@@ -197,7 +205,7 @@ export async function verifyBearerAuth(
 }
 
 /**
- * Hono middleware enforcing a verified Supabase JWT and profile lookup.
+ * Hono middleware for signed-in endpoints: requires a valid Supabase JWT and a known user with a verified email.
  */
 export const requireAuth = createMiddleware<WorkerHonoEnv>(async (c, next) => {
   const result = await wrapTime(

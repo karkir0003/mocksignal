@@ -7,6 +7,8 @@ export interface Profile {
   email: string;
   role: UserRole;
   created_at: string;
+  /** Null until the user verifies their email. */
+  email_confirmed_at: string | null;
 }
 
 export interface Candidate {
