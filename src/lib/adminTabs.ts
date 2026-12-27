@@ -1,8 +1,8 @@
-import { BookOpen, ClipboardCheck, Sliders, type LucideIcon } from 'lucide-react';
+import { BookOpen, ClipboardCheck, Sliders, Users, type LucideIcon } from 'lucide-react';
 import { matchPath } from 'react-router-dom';
 import type { UserCapabilities } from './permissions';
 
-export type AdminTabId = 'grade' | 'questions' | 'rubrics';
+export type AdminTabId = 'grade' | 'questions' | 'rubrics' | 'users';
 
 interface AdminTab {
   id: AdminTabId;
@@ -48,6 +48,16 @@ export const ADMIN_TABS: AdminTab[] = [
     label: 'Manage Rubrics',
     heading: 'Rubric Calibration Studio',
     description: 'Customize evaluation axes and calibrated 1–5 scale descriptions for interview tracks.',
+  },
+  {
+    id: 'users',
+    requires: 'canManageRoles',
+    path: '/users',
+    icon: Users,
+    navLabel: 'Users',
+    label: 'Users',
+    heading: 'Users',
+    description: 'Review interviewer applications and manage who can run mock interviews.',
   },
 ];
 

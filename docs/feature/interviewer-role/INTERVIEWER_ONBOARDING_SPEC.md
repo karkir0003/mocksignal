@@ -336,7 +336,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 
 * **URL:** `/users`, added to `ADMIN_TABS` with `requires: 'canManageRoles'`. The open filter stays in the URL (`/users?filter=pending`).
 * **Filters:** `All Users`, `Pending` (with a count), `Interviewers`, `Denied` (`denied` and `revoked`). Searchable by name or email.
-* **Each row shows:** role, status, source, seniority, interviewing experience, tracks, and whether the email is verified. **Approve** and **Make Interviewer** are disabled for unverified users, with the reason shown.
+* **Each row shows:** role, with a note under it (how an interviewer joined, or where a candidate's application stands) and the latest reason, seniority, interviewing experience, the tracks they are interested in, and whether the email is verified. **Approve** and **Make Interviewer** are disabled for unverified users, with the reason shown.
 * **Row Actions:**
 
 | Current State | Action | Result |
@@ -345,7 +345,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 | `pending` | **Approve** | `approved`, role `interviewer` |
 | `pending` | **Deny** | `denied`, role unchanged. The form says the applicant will see the reason. |
 | `approved` | **Demote** | `revoked`, role `candidate`. Asks for confirmation. |
-| `denied` / `revoked` | **Reinstate** | `approved`, role `interviewer`. The reason starts as `manual_approval` and can be changed. |
+| `denied` / `revoked` | **Reinstate** | `approved`, role `interviewer`. The admin picks a common reason (denied by mistake, recommended by someone we trust, resolution by email) or chooses Other and writes one. |
 
 * **Every action asks for a reason.** The server refuses a change without one.
 * **Denied, then approved:** A denied applicant replies to the email and the conversation continues with support. If it becomes a yes, the admin uses **Reinstate**. The original `source` is kept, and `review_reason` becomes the new reason. Applicants cannot reapply in-app.

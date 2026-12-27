@@ -19,6 +19,7 @@ describe('Role-Based Navigation Gating (Navbar)', () => {
     expect(screen.queryByText('Grade Interview')).toBeNull();
     expect(screen.queryByText('Question Bank')).toBeNull();
     expect(screen.queryByText('Rubrics')).toBeNull();
+    expect(screen.queryByText('Users')).toBeNull();
     expect(screen.queryByText('My Sessions')).toBeNull();
   });
 
@@ -35,6 +36,7 @@ describe('Role-Based Navigation Gating (Navbar)', () => {
     expect(screen.queryByText('Grade Interview')).toBeNull();
     expect(screen.queryByText('Question Bank')).toBeNull();
     expect(screen.queryByText('Rubrics')).toBeNull();
+    expect(screen.queryByText('Users')).toBeNull();
   });
 
   it('renders "Grade Interview" for Interviewers, but gates "Question Bank" and "Rubrics"', () => {
@@ -51,6 +53,7 @@ describe('Role-Based Navigation Gating (Navbar)', () => {
     // Managing questions and rubrics is admin-only
     expect(screen.queryByText('Question Bank')).toBeNull();
     expect(screen.queryByText('Rubrics')).toBeNull();
+    expect(screen.queryByText('Users')).toBeNull();
   });
 
   it('renders ALL tabs including "Rubrics" for Admins', () => {
@@ -65,6 +68,7 @@ describe('Role-Based Navigation Gating (Navbar)', () => {
     expect(screen.getByText('Grade Interview')).toBeDefined();
     expect(screen.getByText('Question Bank')).toBeDefined();
     expect(screen.getByText('Rubrics')).toBeDefined();
+    expect(screen.getByText('Users')).toBeDefined();
     expect(screen.getByText('My Sessions')).toBeDefined();
   });
 

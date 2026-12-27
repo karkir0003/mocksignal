@@ -32,6 +32,7 @@ const HEADINGS: Record<string, string> = {
   '/grade': 'Grade Mock Interview',
   '/questions': 'Question Bank',
   '/rubrics': 'Rubric Calibration Studio',
+  '/users': 'Users',
 };
 
 beforeEach(() => {
@@ -39,7 +40,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ interview_types: [], questions: [], evaluations: [] }), {
+        new Response(JSON.stringify({ interview_types: [], questions: [], evaluations: [], users: [] }), {
           status: 200,
         })
     )
@@ -52,7 +53,7 @@ afterEach(() => {
 });
 
 describe('Page URLs', () => {
-  it.each(['/grade', '/questions', '/rubrics'])('admins can open %s', async (path) => {
+  it.each(['/grade', '/questions', '/rubrics', '/users'])('admins can open %s', async (path) => {
     mockAuth('admin');
     renderAt(path);
 
@@ -60,20 +61,22 @@ describe('Page URLs', () => {
     await expectUrl(path);
   });
 
-  it('interviewers can open /grade, with no tab buttons', async () => {
+  it('interviewers can open /grade, without links to admin pages', async () => {
     mockAuth('interviewer');
     renderAt('/grade');
 
     expect(await heading('Grade Mock Interview')).toBeDefined();
     await expectUrl('/grade');
-    expect(screen.queryByRole('button', { name: /Question Bank/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Manage Rubrics/ })).toBeNull();
+    for (const name of ['Question Bank', 'Rubrics', 'Users']) {
+      expect(screen.queryByRole('link', { name })).toBeNull();
+    }
   });
 
   it.each([
     ['/questions', 'Question Bank'],
     ['/questions/', 'Question Bank'],
     ['/rubrics', 'Manage Rubrics'],
+    ['/users', 'Users'],
   ])('sends interviewers who open %s to /grade and says why', async (path, label) => {
     mockAuth('interviewer');
     renderAt(path);
@@ -83,7 +86,7 @@ describe('Page URLs', () => {
     await expectUrl('/grade');
   });
 
-  it.each(['/grade', '/questions', '/rubrics'])(
+  it.each(['/grade', '/questions', '/rubrics', '/users'])(
     'sends candidates who open %s to /history',
     async (path) => {
       mockAuth('candidate');
@@ -92,7 +95,7 @@ describe('Page URLs', () => {
     }
   );
 
-  it.each(['/grade', '/questions', '/rubrics'])(
+  it.each(['/grade', '/questions', '/rubrics', '/users'])(
     'sends signed-out visitors from %s to sign in, then back',
     async (path) => {
       mockAuth(null);
@@ -111,13 +114,13 @@ describe('Page URLs', () => {
 
     fireEvent.click(screen.getByRole('link', { name: 'Question Bank' }));
     expect(await heading('Question Bank')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: /Manage Rubrics/ }));
+    fireEvent.click(screen.getByRole('link', { name: 'Rubrics' }));
     expect(await heading('Rubric Calibration Studio')).toBeDefined();
     await expectUrl('/rubrics');
     expect(loads()).toBe(1);
   });
 
-  it.each(['/grade', '/questions', '/rubrics'])(
+  it.each(['/grade', '/questions', '/rubrics', '/users'])(
     'shows a permission message instead of an empty %s page when the API returns 403',
     async (path) => {
       mockAuth('admin');

@@ -1,3 +1,5 @@
+import { MAX_REASON_LENGTH } from '../../../src/lib/constants';
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const HTML_ESCAPE_MAP: Record<string, string> = {
@@ -14,8 +16,6 @@ const HTML_ESCAPE_MAP: Record<string, string> = {
 export function isValidUuid(value: string | undefined): value is string {
   return Boolean(value && UUID_REGEX.test(value));
 }
-
-const MAX_REASON_LENGTH = 500;
 
 /**
  * Checks the reason an admin gives for a role change or an application decision, and trims it.

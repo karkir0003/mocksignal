@@ -43,27 +43,31 @@ export function Navbar() {
                 <Link
                   key={id}
                   to={path}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition ${
+                  aria-label={navLabel}
+                  title={navLabel}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2 xl:px-3 py-1.5 rounded-lg text-sm font-medium transition ${
                     id === activeTabId
                       ? 'bg-blue-50 text-blue-700'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                   }`}
                 >
                   <Icon className="h-4 w-4" />
-                  <span className="hidden sm:inline">{navLabel}</span>
+                  <span className="hidden lg:inline">{navLabel}</span>
                 </Link>
               ))}
 
               <Link
                 to="/history"
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition ${
+                aria-label="My Sessions"
+                title="My Sessions"
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2 xl:px-3 py-1.5 rounded-lg text-sm font-medium transition ${
                   isActive('/history')
                     ? 'bg-blue-50 text-blue-700'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
                 <History className="h-4 w-4" />
-                <span className="hidden sm:inline">My Sessions</span>
+                <span className="hidden lg:inline">My Sessions</span>
               </Link>
             </div>
           )}
@@ -78,7 +82,7 @@ export function Navbar() {
 
             {user ? (
               <div className="flex items-center gap-3">
-                <div className="hidden md:flex flex-col text-right">
+                <div className="hidden xl:flex flex-col text-right">
                   <span className="text-xs font-semibold text-slate-800 truncate max-w-[160px]">
                     {user.email}
                   </span>
@@ -87,7 +91,9 @@ export function Navbar() {
                   </span>
                 </div>
 
-                <RoleBadge role={role ?? 'candidate'} />
+                <div className="hidden sm:flex">
+                  <RoleBadge role={role ?? 'candidate'} />
+                </div>
 
                 <button
                   onClick={handleSignOut}
