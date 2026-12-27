@@ -72,7 +72,7 @@ This document provides instructions, architectural boundaries, security policies
 - **One-Command Dev Environment**: `yarn dev:local` boots local Supabase with the latest production snapshot (`supabase/seed.sql`) and synthetic dev users (`supabase/dev-users.sql`), auto-configures `.env.local` dynamically, and launches Vite on `http://localhost:5173`.
 - **Pre-Seeded Synthetic Test Accounts (Password: `password123`)**:
   - `admin@mocksignal.local`: Full permissions across grading (`/grade`), question bank (`/questions`), and rubrics (`/rubrics`).
-  - `interviewer@mocksignal.local`: Grader permissions for evaluating sessions.
+  - `interviewer@mocksignal.local`: Grader permissions for evaluating sessions, plus 1 scorecard they received (`/history?view=received`).
   - `candidate@mocksignal.local`: Pre-seeded with 2 graded mock interview scorecards (Splitwise & LRU Cache) viewable at `/history`.
 - **1-Click Dev Quick-Login**: In development mode, `/login` displays the `<DevQuickLogin />` panel with 1-click authentication buttons for all three roles.
 - **Replay from Scratch**: `yarn db:reset` wipes the local database and replays all migrations in `supabase/migrations/` followed by snapshot and dev seeds in chronological order.

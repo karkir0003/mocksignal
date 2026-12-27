@@ -27,6 +27,7 @@ Replace the static session card list with a **searchable sessions table**:
 - **Staff (`canGrade === true`)**:
   - **Unfiltered (`/history`)**: Shows a candidate filter `<select>` + search input + the full conducted-interviews table. **Hides** summary cards and axis breakdown so mixed cross-candidate stats are never shown.
   - **Filtered to a candidate (`/history?candidate=<candidateId>`, via dropdown or clicking a candidate in the table)**: Reveals that candidate's summary cards (`Total Sessions`, `Overall Average Score`, `Top Evaluated Skill`) and `Longitudinal Performance by Rubric Axis` directly above their filtered table rows, with a `Clear candidate filter` action.
+  - **Feedback I received (`/history?view=received`)**: The same view candidates get, for graders who have been interviewed too. Tabs switch between it and `/history?view=submitted` (`Feedback I submitted`, or `All sessions` for admins), which is where `/history` sends graders.
 
 ---
 
@@ -34,7 +35,7 @@ Replace the static session card list with a **searchable sessions table**:
 
 - **Query**: Project only required columns in `/history` (`id`, `public_token`, `candidate_id`, `interview_type_name`, `question_title`, `hireability`, `interviewed_at`, `created_at`, `evaluation_scores (criterion_key, criterion_label, score)`, and `candidates (id, full_name, email)` only when `canGrade` is true).
 - **URL State**: Sync selected candidate filter with `?candidate=<candidateId>` via `useSearchParams()` so filtered views are shareable and refresh-safe.
-- **Analytics**: Track `candidate_history_selected`, `candidate_history_cleared`, and `candidate_rubric_opened` via [`trackEvent`](../src/lib/analytics.ts) (no PII in properties).
+- **Analytics**: Track `history_viewed` (`view` is `submitted` or `received`, plus `role`), `candidate_history_selected`, `candidate_history_cleared`, and `history_scorecard_opened` via [`trackEvent`](../src/lib/analytics.ts) (no PII in properties).
 
 ---
 

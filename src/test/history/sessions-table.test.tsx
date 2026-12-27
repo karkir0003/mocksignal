@@ -1,14 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { SessionsTable } from '../../components/history/SessionsTable';
 import { HistoryEvaluation } from '../../lib/candidateStats';
-import { trackEvent } from '../../lib/analytics';
-
-vi.mock('../../lib/analytics', () => ({
-  trackEvent: vi.fn(),
-}));
 
 type Props = ComponentProps<typeof SessionsTable>;
 
@@ -36,6 +31,7 @@ function renderTable(overrides: Partial<Props> = {}) {
     evaluations: [buildEvaluation()],
     canGrade: true,
     onSelectCandidate: vi.fn(),
+    onOpenRubric: vi.fn(),
     onResetFilters: vi.fn(),
     ...overrides,
   };
@@ -50,10 +46,6 @@ function renderTable(overrides: Partial<Props> = {}) {
 const columnHeaders = () => screen.getAllByRole('columnheader').map((th) => th.textContent);
 
 describe('SessionsTable', () => {
-  beforeEach(() => {
-    vi.mocked(trackEvent).mockClear();
-  });
-
   it('shows an empty state with a reset action when nothing matches', () => {
     const props = renderTable({ evaluations: [] });
 
@@ -108,16 +100,13 @@ describe('SessionsTable', () => {
     expect(screen.queryByText('Ada Lovelace')).toBeNull();
   });
 
-  it.each([
-    [true, 'staff'],
-    [false, 'candidate'],
-  ])('links to the public scorecard and tracks the open (canGrade=%s → %s)', (canGrade, role) => {
-    renderTable({ canGrade });
+  it('links to the public scorecard and reports which one was opened', () => {
+    const props = renderTable();
 
     const link = screen.getByRole('link', { name: /View Full Rubric/ });
     expect(link.getAttribute('href')).toBe('/r/tok-1');
 
     fireEvent.click(link);
-    expect(trackEvent).toHaveBeenCalledWith('candidate_rubric_opened', { track: 'LLD', role });
+    expect(props.onOpenRubric).toHaveBeenCalledWith(props.evaluations[0]);
   });
 });
