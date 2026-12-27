@@ -22,7 +22,8 @@
     "SUPABASE_ANON_KEY": "sb_publishable_vcTAsD-hJ5Cn_-Hr9z2rkQ_yDmg1kKU",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vcTAsD-hJ5Cn_-Hr9z2rkQ_yDmg1kKU",
     "VITE_APP_URL": "https://mocksignal.karkir0003.workers.dev",
-    "STRIPE_TIP_URL": "https://buy.stripe.com/cNi6oG6Wb5tlgNpfg93ks01"
+    "STRIPE_TIP_URL": "https://buy.stripe.com/cNi6oG6Wb5tlgNpfg93ks01",
+    "SUPPORT_EMAIL": "mocksignal@support.karkir0003.com"
   },
   "previews": {
     "observability": {
