@@ -13,6 +13,7 @@ import {
   extractUniqueCandidates,
   filterEvaluations,
 } from '../lib/candidateStats';
+import { SESSION_VIEWS, getSessionView, type SessionView } from '../lib/sessionViews';
 import { Inbox, Loader2, Users } from 'lucide-react';
 
 export const STAFF_SESSIONS_PAGE_SIZE = 100;
@@ -20,12 +21,7 @@ export const STAFF_SESSIONS_PAGE_SIZE = 100;
 export function CandidateHistoryPage() {
   const { canGrade, isAdmin } = useAuth();
   const [searchParams] = useSearchParams();
-  const isGivenView = canGrade && searchParams.get('view') !== 'received';
-
-  const tabs = [
-    { label: isAdmin ? 'All sessions' : 'Feedback I gave', to: '/history', isActive: isGivenView },
-    { label: 'Feedback I received', to: '/history?view=received', isActive: !isGivenView },
-  ];
+  const activeView = getSessionView(canGrade, searchParams.get('view'));
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
@@ -34,34 +30,32 @@ export function CandidateHistoryPage() {
           aria-label="Feedback views"
           className="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 shadow-2xs"
         >
-          {tabs.map(({ label, to, isActive }) => (
+          {Object.values(SESSION_VIEWS).map(({ id, path, label, adminLabel }) => (
             <Link
-              key={to}
-              to={to}
-              aria-current={isActive ? 'page' : undefined}
+              key={id}
+              to={path}
+              aria-current={id === activeView.id ? 'page' : undefined}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                isActive ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                id === activeView.id
+                  ? 'bg-white text-blue-600 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              {label}
+              {isAdmin && adminLabel ? adminLabel : label}
             </Link>
           ))}
         </nav>
       )}
 
       {/* The key starts each view fresh, so one list never shows under the other's tab */}
-      <SessionsView key={isGivenView ? 'given' : 'received'} isGivenView={isGivenView} />
+      <SessionsView key={activeView.id} view={activeView} />
     </div>
   );
 }
 
-interface SessionsViewProps {
-  /** True for sessions the user graded (every session for admins), false for feedback they received. */
-  isGivenView: boolean;
-}
-
-function SessionsView({ isGivenView }: SessionsViewProps) {
+function SessionsView({ view }: { view: SessionView }) {
   const { user } = useAuth();
+  const isGivenView = view.id === 'given';
   const [searchParams, setSearchParams] = useSearchParams();
   const [evaluations, setEvaluations] = useState<HistoryEvaluation[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -75,10 +69,8 @@ function SessionsView({ isGivenView }: SessionsViewProps) {
   const selectedCandidateId = isGivenView ? searchParams.get('candidate') : null;
 
   useEffect(() => {
-    document.title = isGivenView
-      ? 'Conducted Sessions — MockSignal'
-      : 'My Mock Interviews — MockSignal';
-  }, [isGivenView]);
+    document.title = view.pageTitle;
+  }, [view.pageTitle]);
 
   // Reset pagination when the signed-in user or role view changes
   useEffect(() => {
@@ -238,9 +230,7 @@ function SessionsView({ isGivenView }: SessionsViewProps) {
       <div className="min-h-[70vh] flex flex-col items-center justify-center gap-3">
         <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
         <p className="text-sm font-medium text-slate-500">
-          {isGivenView
-            ? 'Loading conducted interview sessions...'
-            : 'Retrieving your mock interview history...'}
+          {view.loadingMessage}
         </p>
       </div>
     );
@@ -253,18 +243,12 @@ function SessionsView({ isGivenView }: SessionsViewProps) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-              {!isGivenView
-                ? 'Mock Interview Progression'
-                : selectedCandidate
-                ? selectedCandidate.full_name
-                : 'Conducted Interview Sessions'}
+              {selectedCandidate?.full_name ?? view.heading}
             </h1>
             <p className="text-sm text-slate-600 mt-1">
-              {!isGivenView
-                ? 'Track your calibrated rubric scores, feedback history, and technical growth over time.'
-                : selectedCandidate
+              {selectedCandidate
                 ? `Candidate-level rubric stats and session history (${selectedCandidate.email}).`
-                : 'Search conducted sessions or select a candidate to inspect candidate-level stats.'}
+                : view.description}
             </p>
           </div>
 
@@ -299,9 +283,7 @@ function SessionsView({ isGivenView }: SessionsViewProps) {
           </div>
           <h3 className="text-lg font-bold text-slate-900">No mock interview records yet</h3>
           <p className="text-sm text-slate-600 max-w-md mx-auto">
-            {isGivenView
-              ? 'Once an evaluation is published from the grading dashboard, sessions will appear here.'
-              : `Once an interviewer publishes a scorecard for ${user?.email}, it will automatically populate your longitudinal dashboard here.`}
+            {view.emptyMessage}
           </p>
         </div>
       ) : (

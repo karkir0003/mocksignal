@@ -1,0 +1,49 @@
+export type SessionViewId = 'given' | 'received';
+
+export interface SessionView {
+  id: SessionViewId;
+  path: string;
+  label: string;
+  /** Admins see every session here, not only the ones they graded. */
+  adminLabel?: string;
+  pageTitle: string;
+  heading: string;
+  description: string;
+  loadingMessage: string;
+  emptyMessage: string;
+}
+
+/** The two lists on My Sessions. Graders can open both; candidates only see `received`. */
+export const SESSION_VIEWS: Record<SessionViewId, SessionView> = {
+  given: {
+    id: 'given',
+    path: '/history',
+    label: 'Feedback I gave',
+    adminLabel: 'All sessions',
+    pageTitle: 'Conducted Sessions — MockSignal',
+    heading: 'Conducted Interview Sessions',
+    description:
+      'Search conducted sessions or select a candidate to inspect candidate-level stats.',
+    loadingMessage: 'Loading conducted interview sessions...',
+    emptyMessage:
+      'Once an evaluation is published from the grading dashboard, sessions will appear here.',
+  },
+  received: {
+    id: 'received',
+    path: '/history?view=received',
+    label: 'Feedback I received',
+    pageTitle: 'My Mock Interviews — MockSignal',
+    heading: 'Mock Interview Progression',
+    description:
+      'Track your calibrated rubric scores, feedback history, and technical growth over time.',
+    loadingMessage: 'Retrieving your mock interview history...',
+    emptyMessage: 'Once an interviewer publishes a scorecard for you, it will appear here.',
+  },
+};
+
+/** Picks the view from `?view=`. Candidates always get `received`. */
+export function getSessionView(canGrade: boolean, viewParam: string | null): SessionView {
+  return canGrade && viewParam !== SESSION_VIEWS.received.id
+    ? SESSION_VIEWS.given
+    : SESSION_VIEWS.received;
+}
