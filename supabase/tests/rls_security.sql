@@ -1045,19 +1045,21 @@ BEGIN
 
     -- Every refused decision
     FOR v_case IN SELECT * FROM (VALUES
-      ('an applicant approves themselves', v_applicant_id, v_applicant_id, 'approved', '42501'),
-      ('an interviewer approves',          v_active_id,    v_applicant_id, 'approved', '42501'),
-      ('the decision is pending',          v_admin_id,     v_applicant_id, 'pending',  '22023'),
-      ('the decision is revoked',          v_admin_id,     v_applicant_id, 'revoked',  '22023'),
-      ('the decision is missing',          v_admin_id,     v_applicant_id, NULL,       '22023'),
-      ('approving without an application', v_admin_id,     v_no_record,    'approved', 'PT404'),
-      ('denying without an application',   v_admin_id,     v_no_record,    'denied',   'PT404'),
-      ('denying an active interviewer',    v_admin_id,     v_active_id,    'denied',   'PT409')
-    ) AS t(description, caller, target, decision, expected) LOOP
+      ('an applicant approves themselves', v_applicant_id, v_applicant_id, 'approved', 'x',  '42501'),
+      ('an interviewer approves',          v_active_id,    v_applicant_id, 'approved', 'x',  '42501'),
+      ('the decision is pending',          v_admin_id,     v_applicant_id, 'pending',  'x',  '22023'),
+      ('the decision is revoked',          v_admin_id,     v_applicant_id, 'revoked',  'x',  '22023'),
+      ('the decision is missing',          v_admin_id,     v_applicant_id, NULL,       'x',  '22023'),
+      ('denying without a reason',         v_admin_id,     v_applicant_id, 'denied',   NULL, '22023'),
+      ('denying with a blank reason',      v_admin_id,     v_applicant_id, 'denied',   ' ',  '22023'),
+      ('approving without an application', v_admin_id,     v_no_record,    'approved', 'x',  'PT404'),
+      ('denying without an application',   v_admin_id,     v_no_record,    'denied',   'x',  'PT404'),
+      ('denying an active interviewer',    v_admin_id,     v_active_id,    'denied',   'x',  'PT409')
+    ) AS t(description, caller, target, decision, reason, expected) LOOP
       PERFORM set_config('request.jwt.claim.sub', v_case.caller::text, true);
       v_errcode := NULL;
       BEGIN
-        PERFORM public.approve_interviewer(v_case.target, v_case.decision::public.interviewer_status);
+        PERFORM public.approve_interviewer(v_case.target, v_case.decision::public.interviewer_status, v_case.reason);
       EXCEPTION WHEN OTHERS THEN v_errcode := SQLSTATE;
       END;
       IF v_errcode IS DISTINCT FROM v_case.expected THEN

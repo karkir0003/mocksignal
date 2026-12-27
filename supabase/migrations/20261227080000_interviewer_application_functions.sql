@@ -63,6 +63,11 @@ BEGIN
     RAISE EXCEPTION 'Invalid decision: must be approved or denied' USING ERRCODE = '22023';
   END IF;
 
+  -- The applicant sees this reason. Approvals without one get a default below.
+  IF p_decision = 'denied' AND NULLIF(trim(p_reason), '') IS NULL THEN
+    RAISE EXCEPTION 'A reason is required to deny an application' USING ERRCODE = '22023';
+  END IF;
+
   SELECT status INTO v_status FROM public.interviewers WHERE user_id = p_user_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'No application found' USING ERRCODE = 'PT404';
@@ -78,7 +83,7 @@ BEGIN
 
   -- If two admins decide at once, only the first finds a pending application
   UPDATE public.interviewers
-  SET status = 'denied', review_reason = NULLIF(trim(p_reason), ''),
+  SET status = 'denied', review_reason = trim(p_reason),
       reviewed_by = auth.uid(), reviewed_at = now()
   WHERE user_id = p_user_id AND status = 'pending';
 
