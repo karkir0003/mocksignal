@@ -161,8 +161,8 @@ describe('The application form', () => {
     expect(applications).toEqual([{ seniority: 'senior', experience: 'light', tracks: ['lld'] }]);
     // The answers are never tracked
     expect(track.mock.calls.filter(([name]) => name.startsWith('interviewer_'))).toEqual([
-      ['interviewer_banner_clicked', { source: 'history' }],
-      ['interviewer_application_submitted', { source: 'history' }],
+      ['interviewer_banner_clicked', { intake_source: 'history' }],
+      ['interviewer_application_submitted', { intake_source: 'history' }],
     ]);
   });
 
@@ -233,11 +233,11 @@ describe('On a scorecard', () => {
     expect(await screen.findByText(SCORECARD_INVITE)).toBeDefined();
     expect(screen.queryByText(SIGN_IN)).toBeNull();
     await fillInForm();
-    expect(track).toHaveBeenCalledWith('interviewer_banner_clicked', { source: 'scorecard' });
+    expect(track).toHaveBeenCalledWith('interviewer_banner_clicked', { intake_source: 'scorecard' });
     fireEvent.click(submitButton());
     expect(await screen.findByText(UNDER_REVIEW)).toBeDefined();
     expect(track).toHaveBeenCalledWith('interviewer_application_submitted', {
-      source: 'scorecard',
+      intake_source: 'scorecard',
     });
   });
 

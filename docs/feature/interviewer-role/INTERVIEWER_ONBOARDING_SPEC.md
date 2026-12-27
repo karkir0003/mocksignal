@@ -365,7 +365,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 
 * **Modal:** Three required questions, listed below.
 * **Support link:** A small link to `SUPPORT_EMAIL` below the banner, whatever the status. The page gets the address from `GET /interviewers/me`.
-* **Analytics:** `interviewer_banner_clicked`, `interviewer_application_submitted`, and `interviewer_application_reviewed` (`decision`). Never send names, emails, answers, or reasons.
+* **Analytics:** `interviewer_banner_clicked`, `interviewer_application_submitted` (each with `intake_source`: `history` or `scorecard`), and `interviewer_application_reviewed` (`decision`). Never send names, emails, answers, or reasons.
 
 #### Modal Questions
 

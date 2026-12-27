@@ -53,12 +53,12 @@ export function InterviewerIntake({ source }: InterviewerIntakeProps) {
   if (source === 'scorecard' && isClosed) return null;
 
   const openForm = () => {
-    trackEvent('interviewer_banner_clicked', { source });
+    trackEvent('interviewer_banner_clicked', { intake_source: source });
     setIsFormOpen(true);
   };
 
   const handleApplied = () => {
-    trackEvent('interviewer_application_submitted', { source });
+    trackEvent('interviewer_application_submitted', { intake_source: source });
     setData({ ...data, interviewer: { status: 'pending' } });
     setIsFormOpen(false);
   };
