@@ -96,22 +96,7 @@ describe('GET /api/v1/interview-types', () => {
     expect(mockedGetInterviewTypes).not.toHaveBeenCalled();
   });
 
-  it('returns 403 for candidate role without querying Supabase', async () => {
-    stubAuthFetch('candidate');
-    const auth = await jwks.signBearerToken({ email: 'candidate@mocksignal.dev' });
-
-    const res = await apiApp.request(
-      '/api/v1/interview-types',
-      { headers: { Authorization: auth } },
-      mockEnv
-    );
-
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: 'Forbidden' });
-    expect(mockedGetInterviewTypes).not.toHaveBeenCalled();
-  });
-
-  it.each(['admin', 'interviewer'] as const)(
+  it.each(['admin', 'interviewer', 'candidate'] as const)(
     'returns active interview types with cache and timing headers for %s',
     async (role) => {
       stubAuthFetch(role);

@@ -7,7 +7,7 @@ Returns all active interview types for staff-facing tabs in `AdminDashboardPage`
 
 ## Auth & Authorization
 - **Authentication:** Requires a valid bearer JWT (`requireAuth` middleware). Returns `401` if missing or invalid.
-- **Authorization:** Requires `capabilities.canGrade` (`admin` or `interviewer`). Returns `403` for `candidate` role.
+- **Authorization:** Any signed-in user. Candidates pick from this list when applying to become an interviewer.
 - **RLS defense-in-depth:** Forwards the caller's `{ token }` to PostgREST.
 
 ## Request
@@ -43,7 +43,6 @@ No query parameters. Always filters `is_active = eq.true` server-side.
 | Status | Condition | Body |
 | :--- | :--- | :--- |
 | `401` | Missing or invalid JWT | `{ "error": "Unauthorized" }` |
-| `403` | Authenticated user lacks `canGrade` (`candidate`) | `{ "error": "Forbidden" }` |
 | `500` | Missing Supabase config or unexpected error | `{ "error": "Failed to load interview types" }` |
 | `502` | Upstream Supabase/PostgREST error | `{ "error": "Failed to load interview types" }` |
 
@@ -54,7 +53,6 @@ No query parameters. Always filters `is_active = eq.true` server-side.
    - No SQL migration required.
 2. **`functions/api/v1/interviewTypes.ts`**
    - Mount `requireAuth` on `*`.
-   - Guard on `capabilities.canGrade` (`403` otherwise).
    - Wrap `getActiveInterviewTypes` in `wrapTime(c, 'db_interview_types', ...)`.
    - Set `Cache-Control: private, max-age=300` and return `{ interview_types }`.
 3. **`functions/api/app.ts`**
@@ -65,7 +63,7 @@ No query parameters. Always filters `is_active = eq.true` server-side.
 
 ## Acceptance Criteria / Tests
 - [ ] Unauthenticated request returns `401`.
-- [ ] Authenticated `candidate` returns `403` without querying Supabase.
+- [ ] Authenticated `candidate` gets the same list.
 - [ ] Authenticated `admin` and `interviewer` receive `200` with `{ interview_types }` ordered by `display_order ASC`, omitting `is_active`.
 - [ ] Response includes `Cache-Control: private, max-age=300` and `Server-Timing: db_interview_types`.
 - [ ] Upstream Supabase error returns `502`; thrown exception returns `500`.
