@@ -85,9 +85,14 @@ describe('Standardized UTM Attribution & Interaction Tracking', () => {
 
       // Verify automatic view tracking
       expect(trackEventSpy).toHaveBeenCalledWith('scorecard_viewed', {
+        evaluation_id: 'eval-123',
         track: 'DSA / LeetCode',
         verdict: 'Strong Hire',
       });
+
+      // Analytics records the page title and event data, so neither may name the candidate
+      expect(document.title).toBe('DSA / LeetCode Scorecard — MockSignal');
+      expect(JSON.stringify(trackEventSpy.mock.calls)).not.toContain('Alex Chen');
 
       // Verify Stripe CTA URL structure
       const tipButton = screen.getByRole('link', { name: /leave a tip/i });

@@ -148,10 +148,10 @@ export function PublicScorecardPage() {
         }
 
         setScorecard(cardData);
-        if (cardData.candidate_name) {
-          document.title = `${cardData.candidate_name}'s Scorecard — MockSignal`;
-        }
+        // Analytics records the page title, so keep the candidate's name out of it
+        document.title = `${cardData.interview_type_name} Scorecard — MockSignal`;
         trackEvent('scorecard_viewed', {
+          evaluation_id: cardData.id,
           track: cardData.interview_type_name,
           verdict: cardData.hireability,
         });
