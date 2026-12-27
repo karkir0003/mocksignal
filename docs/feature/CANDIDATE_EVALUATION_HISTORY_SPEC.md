@@ -35,7 +35,7 @@ Replace the static session card list with a **searchable sessions table**:
 
 - **Query**: Project only required columns in `/history` (`id`, `public_token`, `candidate_id`, `interview_type_name`, `question_title`, `hireability`, `interviewed_at`, `created_at`, `evaluation_scores (criterion_key, criterion_label, score)`, and `candidates (id, full_name, email)` only when `canGrade` is true).
 - **URL State**: Sync selected candidate filter with `?candidate=<candidateId>` via `useSearchParams()` so filtered views are shareable and refresh-safe.
-- **Analytics**: Track `sessions_viewed` (`view` is `submitted` or `received`, plus `role`), `candidate_history_selected`, `candidate_history_cleared`, and `candidate_rubric_opened` via [`trackEvent`](../src/lib/analytics.ts) (no PII in properties).
+- **Analytics**: Track `history_viewed` (`view` is `submitted` or `received`, plus `role`), `candidate_history_selected`, `candidate_history_cleared`, and `history_scorecard_opened` via [`trackEvent`](../src/lib/analytics.ts) (no PII in properties).
 
 ---
 

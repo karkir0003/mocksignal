@@ -133,8 +133,8 @@ describe('My Sessions views', () => {
 
     fireEvent.click(await screen.findByRole('link', { name: /View Full Rubric/ }));
     expect(trackEvent.mock.calls).toEqual([
-      ['sessions_viewed', { view, role }],
-      ['candidate_rubric_opened', { evaluation_id: view, track: 'LLD Coding', view, role }],
+      ['history_viewed', { view, role }],
+      ['history_scorecard_opened', { evaluation_id: view, track: 'LLD Coding', view, role }],
     ]);
   });
 

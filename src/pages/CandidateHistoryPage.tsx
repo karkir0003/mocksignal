@@ -73,7 +73,7 @@ function SessionsView({ view }: { view: SessionView }) {
   }, [view.pageTitle]);
 
   useEffect(() => {
-    trackEvent('sessions_viewed', { view: view.type, role });
+    trackEvent('history_viewed', { view: view.type, role });
   }, [view.type, role]);
 
   // Reset pagination when the signed-in user or role view changes
@@ -225,7 +225,7 @@ function SessionsView({ view }: { view: SessionView }) {
   };
 
   const handleOpenRubric = (evaluation: HistoryEvaluation) => {
-    trackEvent('candidate_rubric_opened', {
+    trackEvent('history_scorecard_opened', {
       evaluation_id: evaluation.id,
       track: evaluation.interview_type_name,
       view: view.type,
