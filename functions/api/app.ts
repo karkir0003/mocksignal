@@ -12,6 +12,7 @@ import { evaluationsRoutes } from './v1/evaluations';
 import { interviewTypesRoutes } from './v1/interviewTypes';
 import { questionsRoutes } from './v1/questions';
 import { usersRoutes } from './v1/users';
+import { interviewersRoutes } from './v1/interviewers';
 
 /**
  * Creates the Hono API application mounted under `/api`.
@@ -40,6 +41,7 @@ export function createApiApp() {
   v1.route('/interview-types', interviewTypesRoutes);
   v1.route('/questions', questionsRoutes);
   v1.route('/users', usersRoutes);
+  v1.route('/interviewers', interviewersRoutes);
   app.route('/v1', v1);
 
   return app;

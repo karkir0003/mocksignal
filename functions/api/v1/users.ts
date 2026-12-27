@@ -11,9 +11,8 @@ import {
   type SetUserRoleInput,
   type UserFilter,
 } from '../_shared/queries';
-import { isValidUuid } from '../_shared/validation';
+import { isValidUuid, parseReason } from '../_shared/validation';
 
-const MAX_REASON_LENGTH = 500;
 const MAX_SEARCH_LENGTH = 100;
 const PAGE_LIMITS = { defaultLimit: 50, maxLimit: 100 };
 
@@ -30,11 +29,9 @@ function parseRoleBody(
   if (role !== 'candidate' && role !== 'interviewer') {
     return { ok: false, error: 'role must be candidate or interviewer' };
   }
-  const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
-  if (!trimmedReason || trimmedReason.length > MAX_REASON_LENGTH) {
-    return { ok: false, error: `reason is required, with at most ${MAX_REASON_LENGTH} characters` };
-  }
-  return { ok: true, data: { role, reason: trimmedReason } };
+  const parsedReason = parseReason(reason);
+  if (!parsedReason.ok) return parsedReason;
+  return { ok: true, data: { role, reason: parsedReason.reason } };
 }
 
 function isUserFilter(value: string): value is UserFilter {

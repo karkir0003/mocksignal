@@ -408,6 +408,35 @@ export function setUserRole(
   });
 }
 
+export interface ReviewApplicationInput {
+  user_id: string;
+  decision: 'approved' | 'denied';
+  reason: string;
+}
+
+export interface ReviewApplicationResult {
+  user_id: string;
+  /** Only returned when approving. */
+  role?: 'interviewer';
+  /** False when this decision was already made. */
+  changed: boolean;
+}
+
+/**
+ * Calls the `public.approve_interviewer` Postgres RPC using the caller's JWT. It repeats the admin check.
+ */
+export function reviewApplication(
+  config: SupabaseConfig,
+  params: { token: string; input: ReviewApplicationInput }
+) {
+  const { input } = params;
+  return fetchSupabaseJson<ReviewApplicationResult>(config, '/rest/v1/rpc/approve_interviewer', {
+    method: 'POST',
+    token: params.token,
+    body: { p_user_id: input.user_id, p_decision: input.decision, p_reason: input.reason },
+  });
+}
+
 export const USER_FILTERS = ['all', 'pending', 'interviewers', 'denied'] as const;
 
 export type UserFilter = (typeof USER_FILTERS)[number];
