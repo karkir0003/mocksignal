@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import { HireabilityBadge, ScoreBadge } from '../common/Badges';
-import { trackEvent } from '../../lib/analytics';
 import {
   HistoryEvaluation,
   computeSessionAverage,
@@ -12,6 +11,7 @@ interface SessionsTableProps {
   evaluations: HistoryEvaluation[];
   canGrade: boolean;
   onSelectCandidate: (candidateId: string) => void;
+  onOpenRubric: (evaluation: HistoryEvaluation) => void;
   onResetFilters: () => void;
 }
 
@@ -19,6 +19,7 @@ export function SessionsTable({
   evaluations,
   canGrade,
   onSelectCandidate,
+  onOpenRubric,
   onResetFilters,
 }: SessionsTableProps) {
   return (
@@ -107,12 +108,7 @@ export function SessionsTable({
                       <td className="py-3.5 px-4 align-middle whitespace-nowrap">
                         <Link
                           to={`/r/${ev.public_token}`}
-                          onClick={() =>
-                            trackEvent('candidate_rubric_opened', {
-                              track: ev.interview_type_name,
-                              role: canGrade ? 'staff' : 'candidate',
-                            })
-                          }
+                          onClick={() => onOpenRubric(ev)}
                           className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 transition shadow-sm"
                         >
                           <span>View Full Rubric</span>

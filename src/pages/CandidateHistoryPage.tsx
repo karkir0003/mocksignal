@@ -54,7 +54,7 @@ export function CandidateHistoryPage() {
 }
 
 function SessionsView({ view }: { view: SessionView }) {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const isSubmittedView = view.type === SESSION_VIEWS.submitted.type;
   const [searchParams, setSearchParams] = useSearchParams();
   const [evaluations, setEvaluations] = useState<HistoryEvaluation[]>([]);
@@ -71,6 +71,10 @@ function SessionsView({ view }: { view: SessionView }) {
   useEffect(() => {
     document.title = view.pageTitle;
   }, [view.pageTitle]);
+
+  useEffect(() => {
+    trackEvent('sessions_viewed', { view: view.type, role });
+  }, [view.type, role]);
 
   // Reset pagination when the signed-in user or role view changes
   useEffect(() => {
@@ -220,6 +224,15 @@ function SessionsView({ view }: { view: SessionView }) {
     trackEvent('candidate_history_cleared');
   };
 
+  const handleOpenRubric = (evaluation: HistoryEvaluation) => {
+    trackEvent('candidate_rubric_opened', {
+      evaluation_id: evaluation.id,
+      track: evaluation.interview_type_name,
+      view: view.type,
+      role,
+    });
+  };
+
   const showStats = !isSubmittedView || Boolean(selectedCandidate);
   const isInvalidCandidateParam = Boolean(
     isSubmittedView && selectedCandidateId && !selectedCandidate
@@ -326,6 +339,7 @@ function SessionsView({ view }: { view: SessionView }) {
                 evaluations={filteredEvaluations}
                 canGrade={isSubmittedView}
                 onSelectCandidate={(id) => handleSelectCandidate(id, 'table_candidate')}
+                onOpenRubric={handleOpenRubric}
                 onResetFilters={() => {
                   setSearchQuery('');
                   if (selectedCandidateId) handleClearCandidateFilter();

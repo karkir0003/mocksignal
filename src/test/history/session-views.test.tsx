@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { CandidateHistoryPage } from '../../pages/CandidateHistoryPage';
+import * as Analytics from '../../lib/analytics';
 import { supabase } from '../../lib/supabase';
 import { mockAuth } from '../_shared/mock-auth';
 
@@ -31,7 +32,10 @@ function CurrentUrl() {
 function renderAt(entry: string) {
   render(
     <MemoryRouter initialEntries={[entry]}>
-      <CandidateHistoryPage />
+      <Routes>
+        <Route path="/history" element={<CandidateHistoryPage />} />
+        <Route path="/r/:token" element={null} />
+      </Routes>
       <CurrentUrl />
     </MemoryRouter>
   );
@@ -115,6 +119,34 @@ describe('My Sessions views', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(screen.getByTestId('url').textContent).toBe('/history?view=submitted');
+  });
+
+  it.each([
+    ['interviewer', '/history', 'submitted'],
+    ['interviewer', '/history?view=received', 'received'],
+    ['admin', '/history', 'submitted'],
+    ['candidate', '/history', 'received'],
+  ] as const)('tells analytics when a %s at %s sees the %s view', async (role, entry, view) => {
+    const trackEvent = vi.spyOn(Analytics, 'trackEvent');
+    mockAuth(role);
+    renderAt(entry);
+
+    fireEvent.click(await screen.findByRole('link', { name: /View Full Rubric/ }));
+    expect(trackEvent.mock.calls).toEqual([
+      ['sessions_viewed', { view, role }],
+      ['candidate_rubric_opened', { evaluation_id: view, track: 'LLD Coding', view, role }],
+    ]);
+  });
+
+  it('tells analytics once per tab switch', async () => {
+    const trackEvent = vi.spyOn(Analytics, 'trackEvent');
+    mockAuth('interviewer');
+    renderAt('/history');
+    await screen.findByText('Splitwise');
+    fireEvent.click(tab('Feedback I received'));
+    await screen.findByText('Parking Lot');
+
+    expect(trackEvent.mock.calls.map(([, params]) => params?.view)).toEqual(['submitted', 'received']);
   });
 
   it('keeps the tabs when an interviewer has received nothing yet', async () => {
