@@ -1119,3 +1119,121 @@ BEGIN
 
   RAISE NOTICE 'SUCCESS: All application and review assertions passed!';
 END $$;
+
+-- ==============================================================================
+-- Listing Users (list_users, #160)
+-- ==============================================================================
+DO $$
+DECLARE
+  v_admin_id    uuid := gen_random_uuid();
+  v_account_id  uuid := gen_random_uuid();
+  v_pending_id  uuid := gen_random_uuid();
+  v_denied_id   uuid := gen_random_uuid();
+  v_revoked_id  uuid := gen_random_uuid();
+  v_active_id   uuid := gen_random_uuid();
+  v_pending     int;
+  v_case        record;
+  v_result      jsonb;
+  v_actual      text;
+  v_errcode     text;
+BEGIN
+  BEGIN
+    SELECT count(*) INTO v_pending FROM public.interviewers WHERE status = 'pending';
+    INSERT INTO auth.users (id, email, email_confirmed_at, raw_user_meta_data) VALUES
+      (v_admin_id,   'zlist-admin@example.com',   now(), '{}'),
+      (v_account_id, 'zlist-account@example.com', NULL,  '{"full_name": "Account Name"}'),
+      (v_pending_id, 'zlist-pending@example.com', now(), '{"full_name": " "}'),
+      (v_denied_id,  'zlist-denied@example.com',  now(), NULL),
+      (v_revoked_id, 'zlist-revoked@example.com', now(), NULL),
+      (v_active_id,  'zlist-active@example.com',  now(), NULL);
+    UPDATE public.profiles SET role = 'admin' WHERE id = v_admin_id;
+    UPDATE public.profiles SET role = 'interviewer' WHERE id = v_active_id;
+    INSERT INTO public.candidates (email, full_name) VALUES
+      ('zlist-account@example.com', 'Scorecard Ignored'),
+      ('zlist-pending@example.com', 'Scorecard Name');
+    INSERT INTO public.interviewers (user_id, status, source) VALUES
+      (v_pending_id, 'pending', 'in_app_banner'),
+      (v_denied_id, 'denied', 'in_app_banner'),
+      (v_revoked_id, 'revoked', 'admin_manual'),
+      (v_active_id, 'approved', 'admin_manual');
+
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('role', 'authenticated', true);
+
+    -- Every refused call
+    FOR v_case IN SELECT * FROM (VALUES
+      ('a candidate calls it',    v_pending_id, 'all',    10,  0,  '42501'),
+      ('an interviewer calls it', v_active_id,  'all',    10,  0,  '42501'),
+      ('the filter is unknown',   v_admin_id,   'admins', 10,  0,  '22023'),
+      ('the page is too large',   v_admin_id,   'all',    101, 0,  '22023'),
+      ('the offset is negative',  v_admin_id,   'all',    10,  -1, '22023')
+    ) AS t(description, caller, filter, page_limit, page_offset, expected) LOOP
+      PERFORM set_config('request.jwt.claim.sub', v_case.caller::text, true);
+      v_errcode := NULL;
+      BEGIN
+        PERFORM public.list_users(v_case.filter, NULL, v_case.page_limit, v_case.page_offset);
+      EXCEPTION WHEN OTHERS THEN v_errcode := SQLSTATE;
+      END;
+      IF v_errcode IS DISTINCT FROM v_case.expected THEN
+        RAISE EXCEPTION 'USER LIST BREACH: when %, expected % but got %', v_case.description, v_case.expected, COALESCE(v_errcode, 'success');
+      END IF;
+    END LOOP;
+
+    -- Filters and search. Wildcards are ordinary characters.
+    PERFORM set_config('request.jwt.claim.sub', v_admin_id::text, true);
+    FOR v_case IN SELECT * FROM (VALUES
+      ('all',          'zlist-',         'account,active,admin,denied,pending,revoked'),
+      ('pending',      'zlist-',         'pending'),
+      ('interviewers', 'zlist-',         'active'),
+      ('denied',       'zlist-',         'denied,revoked'),
+      ('all',          ' ACCOUNT name ', 'account'),
+      ('all',          'scorecard name', 'pending'),
+      ('all',          'zlist%',         NULL)
+    ) AS t(filter, search, expected) LOOP
+      SELECT string_agg(name, ',' ORDER BY name) INTO v_actual FROM (
+        SELECT split_part(split_part(x ->> 'email', '@', 1), '-', 2) AS name
+        FROM jsonb_array_elements(public.list_users(v_case.filter, v_case.search) -> 'users') x
+      ) found;
+      IF v_actual IS DISTINCT FROM v_case.expected THEN
+        RAISE EXCEPTION 'USER LIST FAILED: % with "%" returned %', v_case.filter, v_case.search, v_actual;
+      END IF;
+    END LOOP;
+
+    -- Names, verified emails, and the interviewer record
+    SELECT string_agg(concat_ws('|', x ->> 'name', x ->> 'email_verified', COALESCE(x -> 'interviewer' ->> 'status', 'no record')), ', ' ORDER BY x ->> 'email')
+    INTO v_actual
+    FROM jsonb_array_elements(public.list_users('all', 'zlist-') -> 'users') x
+    WHERE x ->> 'id' IN (v_account_id::text, v_pending_id::text);
+    IF v_actual IS DISTINCT FROM 'Account Name|false|no record, Scorecard Name|true|pending' THEN
+      RAISE EXCEPTION 'USER LIST FAILED: Details were %', v_actual;
+    END IF;
+
+    -- Pages do not overlap, and the pending count ignores the filter
+    v_result := public.list_users('all', 'zlist-', 4, 0);
+    IF jsonb_array_length(v_result -> 'users') <> 4 OR NOT (v_result ->> 'has_more')::boolean
+      OR (v_result ->> 'pending_count')::int <> v_pending + 1 THEN
+      RAISE EXCEPTION 'USER LIST FAILED: First page was %', v_result;
+    END IF;
+    SELECT count(DISTINCT x ->> 'id') INTO v_actual FROM (
+      SELECT jsonb_array_elements(v_result -> 'users') x
+      UNION ALL
+      SELECT jsonb_array_elements(public.list_users('all', 'zlist-', 4, 4) -> 'users')
+    ) pages;
+    IF v_actual <> '6' OR (public.list_users('all', 'zlist-', 6, 0) ->> 'has_more')::boolean THEN
+      RAISE EXCEPTION 'USER LIST FAILED: Two pages held % different users', v_actual;
+    END IF;
+
+    IF has_function_privilege('anon', 'public.list_users(text, text, int, int)', 'EXECUTE') THEN
+      RAISE EXCEPTION 'USER LIST BREACH: anon can list users';
+    END IF;
+
+    RAISE EXCEPTION '__USER_LIST_TEST_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__USER_LIST_TEST_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All user list assertions passed!';
+END $$;

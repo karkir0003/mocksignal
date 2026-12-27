@@ -10,6 +10,7 @@ import {
 } from '../_shared/queries';
 import { isValidUuid } from '../_shared/validation';
 import { logError } from '../_shared/log';
+import { parsePage } from '../_shared/pagination';
 
 export const evaluationsRoutes = new Hono<WorkerHonoEnv>();
 
@@ -173,26 +174,11 @@ evaluationsRoutes.get('/', async (c) => {
     return c.json({ error: 'Forbidden' }, 403);
   }
 
-  const rawLimit = c.req.query('limit');
-  let limit = DEFAULT_LIMIT;
-  if (rawLimit !== undefined) {
-    if (!/^\d+$/.test(rawLimit)) {
-      return c.json({ error: 'Invalid limit parameter' }, 400);
-    }
-    limit = Number(rawLimit);
-    if (limit < 1 || limit > MAX_LIMIT) {
-      return c.json({ error: 'Invalid limit parameter' }, 400);
-    }
+  const parsedPage = parsePage(c.req.query(), { defaultLimit: DEFAULT_LIMIT, maxLimit: MAX_LIMIT });
+  if (!parsedPage.ok) {
+    return c.json({ error: parsedPage.error }, 400);
   }
-
-  const rawOffset = c.req.query('offset');
-  let offset = 0;
-  if (rawOffset !== undefined) {
-    if (!/^\d+$/.test(rawOffset)) {
-      return c.json({ error: 'Invalid offset parameter' }, 400);
-    }
-    offset = Number(rawOffset);
-  }
+  const { limit, offset } = parsedPage.page;
 
   const config = getSupabaseConfig(c.env);
   if (!config) {

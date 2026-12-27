@@ -1,5 +1,5 @@
 import type { HistoryEvaluation } from '../../../src/lib/candidateStats';
-import type { RubricCriterion } from '../../../src/types';
+import type { RubricCriterion, UserList } from '../../../src/types';
 import { normalizeQuestionTitle } from '../../../src/lib/questionTitle';
 import type { getSupabaseConfig } from './env';
 import { fetchSupabaseJson } from './supabase';
@@ -405,5 +405,33 @@ export function setUserRole(
     method: 'POST',
     token: params.token,
     body: { p_user_id: input.user_id, p_role: input.role, p_reason: input.reason },
+  });
+}
+
+export const USER_FILTERS = ['all', 'pending', 'interviewers', 'denied'] as const;
+
+export type UserFilter = (typeof USER_FILTERS)[number];
+
+export interface ListUsersParams {
+  token: string;
+  filter: UserFilter;
+  search: string | null;
+  limit: number;
+  offset: number;
+}
+
+/**
+ * Calls the `public.list_users` Postgres RPC using the caller's JWT. It repeats the admin check.
+ */
+export function listUsers(config: SupabaseConfig, params: ListUsersParams) {
+  return fetchSupabaseJson<UserList>(config, '/rest/v1/rpc/list_users', {
+    method: 'POST',
+    token: params.token,
+    body: {
+      p_filter: params.filter,
+      p_search: params.search,
+      p_limit: params.limit,
+      p_offset: params.offset,
+    },
   });
 }

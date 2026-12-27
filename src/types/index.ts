@@ -40,6 +40,25 @@ export interface Interviewer {
   updated_at: string;
 }
 
+/** A user as admins see them in the user list. */
+export interface UserSummary {
+  id: string;
+  email: string;
+  /** From their account, or else their scorecards. */
+  name: string | null;
+  role: UserRole;
+  created_at: string;
+  email_verified: boolean;
+  /** Null if they never applied and were never an interviewer. */
+  interviewer: Interviewer | null;
+}
+
+export interface UserList {
+  users: UserSummary[];
+  has_more: boolean;
+  pending_count: number;
+}
+
 export interface Candidate {
   id: string;
   email: string;
