@@ -12,6 +12,7 @@ DECLARE
   v_candidate_id uuid := '00000000-0000-0000-0000-000000000003';
   v_eval_lld_id uuid := '00000000-0000-0000-0000-000000000101';
   v_eval_dsa_id uuid := '00000000-0000-0000-0000-000000000102';
+  v_eval_received_id uuid := '00000000-0000-0000-0000-000000000103';
   v_pw_hash text := extensions.crypt('password123', extensions.gen_salt('bf'));
 
   v_lld_track_id uuid;
@@ -159,6 +160,43 @@ BEGIN
     END,
     'Near-flawless algorithmic implementation and complexity analysis.',
     rc.display_order
+  FROM public.rubric_criteria rc
+  WHERE rc.interview_type_id = v_dsa_track_id
+    AND rc.is_active = true;
+
+  -- 9. Feedback the interviewer received from the admin, so they are also a candidate
+  INSERT INTO public.candidates (id, email, full_name)
+  VALUES (v_interviewer_id, 'interviewer@mocksignal.local', 'Jordan Lee')
+  ON CONFLICT (email) DO UPDATE SET
+    id = EXCLUDED.id,
+    full_name = EXCLUDED.full_name;
+
+  INSERT INTO public.evaluations (
+    id, public_token, candidate_id, interviewer_id, interview_type_id, question_id,
+    interview_type_name, question_title, hireability, overall_feedback,
+    interviewed_at, created_at
+  ) VALUES (
+    v_eval_received_id,
+    '00000000-0000-0000-0000-000000000203',
+    v_interviewer_id,
+    v_admin_id,
+    v_dsa_track_id,
+    v_lru_q_id,
+    'DSA / LeetCode',
+    'LRU Cache',
+    'Hire',
+    E'### Strengths\n- Clear explanation of the hash map and linked list trade-offs.\n\n### Growth Areas\n- Test eviction edge cases earlier.',
+    current_date - interval '20 days',
+    now() - interval '20 days'
+  ) ON CONFLICT (id) DO UPDATE SET
+    interviewer_id = EXCLUDED.interviewer_id,
+    hireability = EXCLUDED.hireability,
+    overall_feedback = EXCLUDED.overall_feedback;
+
+  INSERT INTO public.evaluation_scores (
+    evaluation_id, criterion_key, criterion_label, score, justification, display_order
+  )
+  SELECT v_eval_received_id, rc.criterion_key, rc.label, 4, 'Solid work with room to test more edge cases.', rc.display_order
   FROM public.rubric_criteria rc
   WHERE rc.interview_type_id = v_dsa_track_id
     AND rc.is_active = true;

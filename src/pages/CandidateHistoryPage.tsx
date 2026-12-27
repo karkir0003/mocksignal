@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { trackEvent } from '../lib/analytics';
@@ -18,7 +18,50 @@ import { Inbox, Loader2, Users } from 'lucide-react';
 export const STAFF_SESSIONS_PAGE_SIZE = 100;
 
 export function CandidateHistoryPage() {
-  const { user, canGrade } = useAuth();
+  const { canGrade, isAdmin } = useAuth();
+  const [searchParams] = useSearchParams();
+  const isGivenView = canGrade && searchParams.get('view') !== 'received';
+
+  const tabs = [
+    { label: isAdmin ? 'All sessions' : 'Feedback I gave', to: '/history', isActive: isGivenView },
+    { label: 'Feedback I received', to: '/history?view=received', isActive: !isGivenView },
+  ];
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
+      {canGrade && (
+        <nav
+          aria-label="Feedback views"
+          className="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 shadow-2xs"
+        >
+          {tabs.map(({ label, to, isActive }) => (
+            <Link
+              key={to}
+              to={to}
+              aria-current={isActive ? 'page' : undefined}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                isActive ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
+
+      {/* The key starts each view fresh, so one list never shows under the other's tab */}
+      <SessionsView key={isGivenView ? 'given' : 'received'} isGivenView={isGivenView} />
+    </div>
+  );
+}
+
+interface SessionsViewProps {
+  /** True for sessions the user graded (every session for admins), false for feedback they received. */
+  isGivenView: boolean;
+}
+
+function SessionsView({ isGivenView }: SessionsViewProps) {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [evaluations, setEvaluations] = useState<HistoryEvaluation[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -29,13 +72,13 @@ export function CandidateHistoryPage() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const hasLoadedOnceRef = useRef(false);
 
-  const selectedCandidateId = canGrade ? searchParams.get('candidate') : null;
+  const selectedCandidateId = isGivenView ? searchParams.get('candidate') : null;
 
   useEffect(() => {
-    document.title = canGrade
+    document.title = isGivenView
       ? 'Conducted Sessions — MockSignal'
       : 'My Mock Interviews — MockSignal';
-  }, [canGrade]);
+  }, [isGivenView]);
 
   // Reset pagination when the signed-in user or role view changes
   useEffect(() => {
@@ -44,7 +87,7 @@ export function CandidateHistoryPage() {
     setEvaluations([]);
     setHasMoreSessions(false);
     setError(null);
-  }, [user?.email, canGrade]);
+  }, [user?.email, isGivenView]);
 
   useEffect(() => {
     if (!user?.email) {
@@ -56,7 +99,7 @@ export function CandidateHistoryPage() {
 
     const fetchEvaluations = async () => {
       try {
-        if (!hasLoadedOnceRef.current || !canGrade || staffOffset === 0) {
+        if (!hasLoadedOnceRef.current || !isGivenView || staffOffset === 0) {
           setIsLoading(true);
         } else {
           setIsLoadingMore(true);
@@ -75,7 +118,7 @@ export function CandidateHistoryPage() {
           headers['Authorization'] = `Bearer ${session.access_token}`;
         }
 
-        const endpoint = canGrade
+        const endpoint = isGivenView
           ? `/api/v1/evaluations?limit=${STAFF_SESSIONS_PAGE_SIZE}&offset=${staffOffset}`
           : '/api/v1/history';
 
@@ -99,7 +142,7 @@ export function CandidateHistoryPage() {
         };
         const rows = Array.isArray(data.evaluations) ? data.evaluations : [];
 
-        if (canGrade) {
+        if (isGivenView) {
           setHasMoreSessions(Boolean(data.has_more));
           setEvaluations((prev) => {
             if (staffOffset === 0) return rows;
@@ -127,30 +170,30 @@ export function CandidateHistoryPage() {
     fetchEvaluations();
 
     /**
-     * Whenever canGrade, user.email, staffOffset change, then the 
+     * Whenever isGivenView, user.email, staffOffset change, then the 
      * controller aborts so a stale request for getting evalautions due to an old profile
      * in the AuthContext being the truth is mitigated in favor of the latest auth profile 
      * being the source of truth for the "currently logged in user"
      */
     return () => controller.abort();
-  }, [user?.email, canGrade, staffOffset]);
+  }, [user?.email, isGivenView, staffOffset]);
 
   const candidateOptions = useMemo(
-    () => (canGrade ? extractUniqueCandidates(evaluations) : []),
-    [canGrade, evaluations]
+    () => (isGivenView ? extractUniqueCandidates(evaluations) : []),
+    [isGivenView, evaluations]
   );
 
   const selectedCandidate = useMemo(() => {
-    if (!canGrade || !selectedCandidateId) return null;
+    if (!isGivenView || !selectedCandidateId) return null;
     return candidateOptions.find((c) => c.id === selectedCandidateId) || null;
-  }, [canGrade, selectedCandidateId, candidateOptions]);
+  }, [isGivenView, selectedCandidateId, candidateOptions]);
 
   // Metrics are computed strictly for a single candidate (never mixed across candidates)
   const scopedEvaluationsForStats = useMemo(() => {
-    if (!canGrade) return evaluations;
+    if (!isGivenView) return evaluations;
     if (!selectedCandidate) return [];
     return evaluations.filter((ev) => ev.candidate_id === selectedCandidate.id);
-  }, [canGrade, evaluations, selectedCandidate]);
+  }, [isGivenView, evaluations, selectedCandidate]);
 
   const overallMetrics = useMemo(
     () => computeEvaluationMetrics(scopedEvaluationsForStats),
@@ -162,9 +205,9 @@ export function CandidateHistoryPage() {
       filterEvaluations(evaluations, {
         candidateId: selectedCandidate?.id,
         searchQuery,
-        includeCandidateFields: canGrade,
+        includeCandidateFields: isGivenView,
       }),
-    [evaluations, selectedCandidate, searchQuery, canGrade]
+    [evaluations, selectedCandidate, searchQuery, isGivenView]
   );
 
   const handleSelectCandidate = (
@@ -185,9 +228,9 @@ export function CandidateHistoryPage() {
     trackEvent('candidate_history_cleared');
   };
 
-  const showStats = !canGrade || Boolean(selectedCandidate);
+  const showStats = !isGivenView || Boolean(selectedCandidate);
   const isInvalidCandidateParam = Boolean(
-    canGrade && selectedCandidateId && !selectedCandidate
+    isGivenView && selectedCandidateId && !selectedCandidate
   );
 
   if (isLoading) {
@@ -195,7 +238,7 @@ export function CandidateHistoryPage() {
       <div className="min-h-[70vh] flex flex-col items-center justify-center gap-3">
         <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
         <p className="text-sm font-medium text-slate-500">
-          {canGrade
+          {isGivenView
             ? 'Loading conducted interview sessions...'
             : 'Retrieving your mock interview history...'}
         </p>
@@ -204,20 +247,20 @@ export function CandidateHistoryPage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
+    <div className="space-y-8">
       {/* Header */}
       <div className="pb-6 border-b border-slate-200">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-              {!canGrade
+              {!isGivenView
                 ? 'Mock Interview Progression'
                 : selectedCandidate
                 ? selectedCandidate.full_name
                 : 'Conducted Interview Sessions'}
             </h1>
             <p className="text-sm text-slate-600 mt-1">
-              {!canGrade
+              {!isGivenView
                 ? 'Track your calibrated rubric scores, feedback history, and technical growth over time.'
                 : selectedCandidate
                 ? `Candidate-level rubric stats and session history (${selectedCandidate.email}).`
@@ -225,7 +268,7 @@ export function CandidateHistoryPage() {
             </p>
           </div>
 
-          {!canGrade ? (
+          {!isGivenView ? (
             <div className="text-xs text-slate-500 font-medium bg-slate-100 px-3 py-1.5 rounded-lg w-fit">
               Account: <strong className="text-slate-700">{user?.email}</strong>
             </div>
@@ -256,7 +299,7 @@ export function CandidateHistoryPage() {
           </div>
           <h3 className="text-lg font-bold text-slate-900">No mock interview records yet</h3>
           <p className="text-sm text-slate-600 max-w-md mx-auto">
-            {canGrade
+            {isGivenView
               ? 'Once an evaluation is published from the grading dashboard, sessions will appear here.'
               : `Once an interviewer publishes a scorecard for ${user?.email}, it will automatically populate your longitudinal dashboard here.`}
           </p>
@@ -266,7 +309,7 @@ export function CandidateHistoryPage() {
           <SessionFilterBar
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
-            canGrade={canGrade}
+            canGrade={isGivenView}
             candidateOptions={candidateOptions}
             selectedCandidateId={selectedCandidate?.id || ''}
             hasCandidateParam={Boolean(selectedCandidateId)}
@@ -293,13 +336,13 @@ export function CandidateHistoryPage() {
               {showStats && (
                 <CandidateStatsOverview
                   metrics={overallMetrics}
-                  isStaffView={canGrade}
+                  isStaffView={isGivenView}
                 />
               )}
 
               <SessionsTable
                 evaluations={filteredEvaluations}
-                canGrade={canGrade}
+                canGrade={isGivenView}
                 onSelectCandidate={(id) => handleSelectCandidate(id, 'table_candidate')}
                 onResetFilters={() => {
                   setSearchQuery('');
@@ -307,7 +350,7 @@ export function CandidateHistoryPage() {
                 }}
               />
 
-              {canGrade && hasMoreSessions && (
+              {isGivenView && hasMoreSessions && (
                 <div className="flex justify-center pt-2">
                   <button
                     type="button"
