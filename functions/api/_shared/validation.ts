@@ -15,6 +15,24 @@ export function isValidUuid(value: string | undefined): value is string {
   return Boolean(value && UUID_REGEX.test(value));
 }
 
+const MAX_REASON_LENGTH = 500;
+
+/**
+ * Checks the reason an admin gives for a role change or an application decision, and trims it.
+ */
+export function parseReason(
+  value: unknown
+): { ok: true; reason: string } | { ok: false; error: string } {
+  const reason = typeof value === 'string' ? value.trim() : '';
+  if (!reason) {
+    return { ok: false, error: 'reason is required' };
+  }
+  if (reason.length > MAX_REASON_LENGTH) {
+    return { ok: false, error: `reason must be at most ${MAX_REASON_LENGTH} characters` };
+  }
+  return { ok: true, reason };
+}
+
 /**
  * Escapes HTML special characters to prevent injection inside email templates.
  */
