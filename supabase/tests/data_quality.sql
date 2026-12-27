@@ -4,6 +4,7 @@
 DO $$
 DECLARE
   v_dup_count int;
+  v_mismatch_count int;
 BEGIN
   -- Invariant: at most one active rubric criterion per (interview_type_id, criterion_key)
   SELECT COUNT(*) INTO v_dup_count
@@ -35,5 +36,18 @@ BEGIN
     RAISE EXCEPTION
       'DATA QUALITY FAILED: % duplicate active (interview_type_id, title) pair(s) in public.questions',
       v_dup_count;
+  END IF;
+
+  -- Invariant: a user is an interviewer exactly when their interviewer record is approved
+  SELECT COUNT(*) INTO v_mismatch_count
+  FROM public.profiles p
+  LEFT JOIN public.interviewers i ON i.user_id = p.id
+  WHERE (p.role = 'interviewer' AND i.status IS DISTINCT FROM 'approved')
+     OR (p.role = 'candidate' AND i.status = 'approved');
+
+  IF v_mismatch_count > 0 THEN
+    RAISE EXCEPTION
+      'DATA QUALITY FAILED: % user(s) whose role does not match their record in public.interviewers',
+      v_mismatch_count;
   END IF;
 END $$;

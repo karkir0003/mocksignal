@@ -901,3 +901,75 @@ BEGIN
 
   RAISE NOTICE 'SUCCESS: All interviewer record assertions passed!';
 END $$;
+
+-- ==============================================================================
+-- Interviewer Records Follow Role Changes (set_user_role, #158)
+-- ==============================================================================
+DO $$
+DECLARE
+  v_admin_id     uuid := gen_random_uuid();
+  v_applicant_id uuid := gen_random_uuid();
+  v_direct_id    uuid := gen_random_uuid();
+  v_unverified   uuid := gen_random_uuid();
+  v_case         record;
+  v_actual       text;
+  v_errcode      text;
+BEGIN
+  BEGIN
+    INSERT INTO auth.users (id, email, email_confirmed_at) VALUES
+      (v_admin_id, 'sync-admin@example.com', now()),
+      (v_applicant_id, 'sync-applicant@example.com', now()),
+      (v_direct_id, 'sync-direct@example.com', now()),
+      (v_unverified, 'sync-unverified@example.com', NULL);
+    UPDATE public.profiles SET role = 'admin' WHERE id = v_admin_id;
+    INSERT INTO public.interviewers (user_id, source, notification_status, notified_at) VALUES
+      (v_applicant_id, 'in_app_banner', 'sent', now()),
+      (v_unverified, 'in_app_banner', 'none', NULL);
+
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('request.jwt.claim.sub', v_admin_id::text, true);
+    PERFORM set_config('role', 'authenticated', true);
+
+    -- A failed change leaves both the role and the record alone
+    FOR v_case IN SELECT * FROM (VALUES
+      ('the user has no verified email', v_unverified,   'x',              '42501'),
+      ('the record cannot be saved',     v_applicant_id, repeat('x', 501), '23514')
+    ) AS t(description, target, reason, expected) LOOP
+      v_errcode := NULL;
+      BEGIN
+        PERFORM public.set_user_role(v_case.target, 'interviewer', v_case.reason);
+      EXCEPTION WHEN OTHERS THEN v_errcode := SQLSTATE;
+      END;
+      SELECT concat_ws('|', p.role, i.status) INTO v_actual
+      FROM public.profiles p JOIN public.interviewers i ON i.user_id = p.id WHERE p.id = v_case.target;
+      IF v_errcode IS DISTINCT FROM v_case.expected OR v_actual <> 'candidate|pending' THEN
+        RAISE EXCEPTION 'INTERVIEWER SYNC FAILED: when %, got % and %', v_case.description, COALESCE(v_errcode, 'success'), v_actual;
+      END IF;
+    END LOOP;
+
+    -- Each change updates both. The source never changes, and an old email result is cleared.
+    FOR v_case IN SELECT * FROM (VALUES
+      (1, 'approving an applicant',  v_applicant_id, 'interviewer', 'ok',              'interviewer|approved|in_app_banner|ok|none'),
+      (2, 'demoting them',           v_applicant_id, 'candidate',   'left',            'candidate|revoked|in_app_banner|left|none'),
+      (3, 'reinstating them',        v_applicant_id, 'interviewer', 'manual_approval', 'interviewer|approved|in_app_banner|manual_approval|none'),
+      (4, 'promoting someone new',   v_direct_id,    'interviewer', NULL,              'interviewer|approved|admin_manual|no reason|none')
+    ) AS t(step, description, target, new_role, reason, expected) ORDER BY step LOOP
+      PERFORM public.set_user_role(v_case.target, v_case.new_role, v_case.reason);
+      SELECT concat_ws('|', p.role, i.status, i.source, COALESCE(i.review_reason, 'no reason'), i.notification_status) INTO v_actual
+      FROM public.profiles p JOIN public.interviewers i ON i.user_id = p.id
+      WHERE p.id = v_case.target AND i.reviewed_by = v_admin_id AND i.reviewed_at IS NOT NULL AND i.notified_at IS NULL;
+      IF v_actual IS DISTINCT FROM v_case.expected THEN
+        RAISE EXCEPTION 'INTERVIEWER SYNC FAILED: after %, expected % but got %', v_case.description, v_case.expected, v_actual;
+      END IF;
+    END LOOP;
+
+    RAISE EXCEPTION '__INTERVIEWER_SYNC_TEST_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__INTERVIEWER_SYNC_TEST_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All interviewer record sync assertions passed!';
+END $$;

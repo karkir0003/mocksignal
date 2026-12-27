@@ -60,6 +60,11 @@ BEGIN
     role = EXCLUDED.role,
     email = EXCLUDED.email;
 
+  -- Interviewers also need an approved record
+  INSERT INTO public.interviewers (user_id, status, source)
+  VALUES (v_interviewer_id, 'approved', 'admin_manual')
+  ON CONFLICT (user_id) DO UPDATE SET status = EXCLUDED.status;
+
   -- 4. Upsert Candidate Record for candidate@mocksignal.local
   INSERT INTO public.candidates (id, email, full_name)
   VALUES (v_candidate_id, 'candidate@mocksignal.local', 'Alex Rivera')
