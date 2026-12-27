@@ -24,8 +24,11 @@ export function parseReason(
   value: unknown
 ): { ok: true; reason: string } | { ok: false; error: string } {
   const reason = typeof value === 'string' ? value.trim() : '';
-  if (!reason || reason.length > MAX_REASON_LENGTH) {
-    return { ok: false, error: `reason is required, with at most ${MAX_REASON_LENGTH} characters` };
+  if (!reason) {
+    return { ok: false, error: 'reason is required' };
+  }
+  if (reason.length > MAX_REASON_LENGTH) {
+    return { ok: false, error: `reason must be at most ${MAX_REASON_LENGTH} characters` };
   }
   return { ok: true, reason };
 }

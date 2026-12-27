@@ -105,12 +105,25 @@ describe('PATCH /api/v1/interviewers/:userId', () => {
     ['a body that is not an object', [], PATH],
     ['a missing decision', { reason: 'x' }, PATH],
     ['any other status', { decision: 'revoked', reason: 'x' }, PATH],
-    ['approving without a reason', { decision: 'approved' }, PATH],
-    ['denying with a blank reason', { decision: 'denied', reason: '  ' }, PATH],
-    ['a reason that is too long', { decision: 'denied', reason: 'x'.repeat(501) }, PATH],
   ])('returns 400 for %s', async (_name, body, path) => {
     const rpc = stubSupabase('admin');
     expect((await review(body, path)).res.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['approving without a reason', { decision: 'approved' }, 'reason is required'],
+    ['denying with a blank reason', { decision: 'denied', reason: '  ' }, 'reason is required'],
+    [
+      'a reason that is too long',
+      { decision: 'denied', reason: 'x'.repeat(501) },
+      'reason must be at most 500 characters',
+    ],
+  ])('returns 400 and says why for %s', async (_name, body, error) => {
+    const rpc = stubSupabase('admin');
+    const { res } = await review(body);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error });
     expect(rpc).not.toHaveBeenCalled();
   });
 
