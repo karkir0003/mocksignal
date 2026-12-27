@@ -1,4 +1,11 @@
-export type SessionViewType = 'given' | 'received';
+/**
+ * A user can be both a candidate and interviewer, so we need to distinguish between
+ * feedback given to another user vs. feedback received.
+ * 
+ * Candidates receive feedback while interviewers can both give feedback and receive feedback. This allows for 
+ * a user to be both a candidate and interviewer   
+ */
+export type SessionViewType = 'submitted' | 'received';
 
 export interface SessionView {
   type: SessionViewType;
@@ -15,10 +22,10 @@ export interface SessionView {
 
 /** The two lists on My Sessions. Graders can open both; candidates only see `received`. */
 export const SESSION_VIEWS: Record<SessionViewType, SessionView> = {
-  given: {
-    type: 'given',
-    path: '/history?view=given',
-    label: 'Feedback I gave',
+  submitted: {
+    type: 'submitted',
+    path: '/history?view=submitted',
+    label: 'Feedback I submitted',
     adminLabel: 'All sessions',
     pageTitle: 'Conducted Sessions — MockSignal',
     heading: 'Conducted Interview Sessions',
@@ -41,8 +48,8 @@ export const SESSION_VIEWS: Record<SessionViewType, SessionView> = {
   },
 };
 
-/** Picks the view named in `?view=`. Graders start on `given`; candidates always get `received`. */
+/** Picks the view named in `?view=`. Graders start on `submitted`; candidates always get `received`. */
 export function getSessionView(canGrade: boolean, viewParam: string | null): SessionView {
   if (!canGrade) return SESSION_VIEWS.received;
-  return Object.values(SESSION_VIEWS).find(({ type }) => type === viewParam) ?? SESSION_VIEWS.given;
+  return Object.values(SESSION_VIEWS).find(({ type }) => type === viewParam) ?? SESSION_VIEWS.submitted;
 }

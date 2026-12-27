@@ -55,7 +55,7 @@ export function CandidateHistoryPage() {
 
 function SessionsView({ view }: { view: SessionView }) {
   const { user } = useAuth();
-  const isGivenView = view.type === SESSION_VIEWS.given.type;
+  const isSubmittedView = view.type === SESSION_VIEWS.submitted.type;
   const [searchParams, setSearchParams] = useSearchParams();
   const [evaluations, setEvaluations] = useState<HistoryEvaluation[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -66,7 +66,7 @@ function SessionsView({ view }: { view: SessionView }) {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const hasLoadedOnceRef = useRef(false);
 
-  const selectedCandidateId = isGivenView ? searchParams.get('candidate') : null;
+  const selectedCandidateId = isSubmittedView ? searchParams.get('candidate') : null;
 
   useEffect(() => {
     document.title = view.pageTitle;
@@ -79,7 +79,7 @@ function SessionsView({ view }: { view: SessionView }) {
     setEvaluations([]);
     setHasMoreSessions(false);
     setError(null);
-  }, [user?.email, isGivenView]);
+  }, [user?.email, isSubmittedView]);
 
   useEffect(() => {
     if (!user?.email) {
@@ -91,7 +91,7 @@ function SessionsView({ view }: { view: SessionView }) {
 
     const fetchEvaluations = async () => {
       try {
-        if (!hasLoadedOnceRef.current || !isGivenView || staffOffset === 0) {
+        if (!hasLoadedOnceRef.current || !isSubmittedView || staffOffset === 0) {
           setIsLoading(true);
         } else {
           setIsLoadingMore(true);
@@ -110,7 +110,7 @@ function SessionsView({ view }: { view: SessionView }) {
           headers['Authorization'] = `Bearer ${session.access_token}`;
         }
 
-        const endpoint = isGivenView
+        const endpoint = isSubmittedView
           ? `/api/v1/evaluations?limit=${STAFF_SESSIONS_PAGE_SIZE}&offset=${staffOffset}`
           : '/api/v1/history';
 
@@ -134,7 +134,7 @@ function SessionsView({ view }: { view: SessionView }) {
         };
         const rows = Array.isArray(data.evaluations) ? data.evaluations : [];
 
-        if (isGivenView) {
+        if (isSubmittedView) {
           setHasMoreSessions(Boolean(data.has_more));
           setEvaluations((prev) => {
             if (staffOffset === 0) return rows;
@@ -162,30 +162,30 @@ function SessionsView({ view }: { view: SessionView }) {
     fetchEvaluations();
 
     /**
-     * Whenever isGivenView, user.email, staffOffset change, then the 
+     * Whenever isSubmittedView, user.email, staffOffset change, then the 
      * controller aborts so a stale request for getting evalautions due to an old profile
      * in the AuthContext being the truth is mitigated in favor of the latest auth profile 
      * being the source of truth for the "currently logged in user"
      */
     return () => controller.abort();
-  }, [user?.email, isGivenView, staffOffset]);
+  }, [user?.email, isSubmittedView, staffOffset]);
 
   const candidateOptions = useMemo(
-    () => (isGivenView ? extractUniqueCandidates(evaluations) : []),
-    [isGivenView, evaluations]
+    () => (isSubmittedView ? extractUniqueCandidates(evaluations) : []),
+    [isSubmittedView, evaluations]
   );
 
   const selectedCandidate = useMemo(() => {
-    if (!isGivenView || !selectedCandidateId) return null;
+    if (!isSubmittedView || !selectedCandidateId) return null;
     return candidateOptions.find((c) => c.id === selectedCandidateId) || null;
-  }, [isGivenView, selectedCandidateId, candidateOptions]);
+  }, [isSubmittedView, selectedCandidateId, candidateOptions]);
 
   // Metrics are computed strictly for a single candidate (never mixed across candidates)
   const scopedEvaluationsForStats = useMemo(() => {
-    if (!isGivenView) return evaluations;
+    if (!isSubmittedView) return evaluations;
     if (!selectedCandidate) return [];
     return evaluations.filter((ev) => ev.candidate_id === selectedCandidate.id);
-  }, [isGivenView, evaluations, selectedCandidate]);
+  }, [isSubmittedView, evaluations, selectedCandidate]);
 
   const overallMetrics = useMemo(
     () => computeEvaluationMetrics(scopedEvaluationsForStats),
@@ -197,9 +197,9 @@ function SessionsView({ view }: { view: SessionView }) {
       filterEvaluations(evaluations, {
         candidateId: selectedCandidate?.id,
         searchQuery,
-        includeCandidateFields: isGivenView,
+        includeCandidateFields: isSubmittedView,
       }),
-    [evaluations, selectedCandidate, searchQuery, isGivenView]
+    [evaluations, selectedCandidate, searchQuery, isSubmittedView]
   );
 
   const handleSelectCandidate = (
@@ -220,9 +220,9 @@ function SessionsView({ view }: { view: SessionView }) {
     trackEvent('candidate_history_cleared');
   };
 
-  const showStats = !isGivenView || Boolean(selectedCandidate);
+  const showStats = !isSubmittedView || Boolean(selectedCandidate);
   const isInvalidCandidateParam = Boolean(
-    isGivenView && selectedCandidateId && !selectedCandidate
+    isSubmittedView && selectedCandidateId && !selectedCandidate
   );
 
   if (isLoading) {
@@ -252,7 +252,7 @@ function SessionsView({ view }: { view: SessionView }) {
             </p>
           </div>
 
-          {!isGivenView ? (
+          {!isSubmittedView ? (
             <div className="text-xs text-slate-500 font-medium bg-slate-100 px-3 py-1.5 rounded-lg w-fit">
               Account: <strong className="text-slate-700">{user?.email}</strong>
             </div>
@@ -291,7 +291,7 @@ function SessionsView({ view }: { view: SessionView }) {
           <SessionFilterBar
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
-            canGrade={isGivenView}
+            canGrade={isSubmittedView}
             candidateOptions={candidateOptions}
             selectedCandidateId={selectedCandidate?.id || ''}
             hasCandidateParam={Boolean(selectedCandidateId)}
@@ -318,13 +318,13 @@ function SessionsView({ view }: { view: SessionView }) {
               {showStats && (
                 <CandidateStatsOverview
                   metrics={overallMetrics}
-                  isStaffView={isGivenView}
+                  isStaffView={isSubmittedView}
                 />
               )}
 
               <SessionsTable
                 evaluations={filteredEvaluations}
-                canGrade={isGivenView}
+                canGrade={isSubmittedView}
                 onSelectCandidate={(id) => handleSelectCandidate(id, 'table_candidate')}
                 onResetFilters={() => {
                   setSearchQuery('');
@@ -332,7 +332,7 @@ function SessionsView({ view }: { view: SessionView }) {
                 }}
               />
 
-              {isGivenView && hasMoreSessions && (
+              {isSubmittedView && hasMoreSessions && (
                 <div className="flex justify-center pt-2">
                   <button
                     type="button"

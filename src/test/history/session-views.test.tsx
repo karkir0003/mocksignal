@@ -20,7 +20,7 @@ function evaluation(id: string, question: string, candidate: string) {
   };
 }
 
-const GIVEN = evaluation('given', 'Splitwise', 'Alex Rivera');
+const SUBMITTED = evaluation('submitted', 'Splitwise', 'Alex Rivera');
 const RECEIVED = evaluation('received', 'Parking Lot', 'Me');
 
 function CurrentUrl() {
@@ -48,7 +48,7 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) =>
-      Response.json({ evaluations: [url.startsWith('/api/v1/history') ? RECEIVED : GIVEN] })
+      Response.json({ evaluations: [url.startsWith('/api/v1/history') ? RECEIVED : SUBMITTED] })
     )
   );
 });
@@ -60,10 +60,10 @@ afterEach(() => {
 
 describe('My Sessions views', () => {
   it.each([
-    ['interviewer', 'Feedback I gave', '/history?view=given'],
-    ['interviewer', 'Feedback I gave', '/history'],
-    ['interviewer', 'Feedback I gave', '/history?view=unknown'],
-    ['admin', 'All sessions', '/history?view=given'],
+    ['interviewer', 'Feedback I submitted', '/history?view=submitted'],
+    ['interviewer', 'Feedback I submitted', '/history'],
+    ['interviewer', 'Feedback I submitted', '/history?view=unknown'],
+    ['admin', 'All sessions', '/history?view=submitted'],
     ['admin', 'All sessions', '/history'],
   ] as const)('shows a %s "%s" at %s', async (role, label, entry) => {
     mockAuth(role);
@@ -101,20 +101,20 @@ describe('My Sessions views', () => {
     expect(await screen.findByText('Parking Lot')).toBeDefined();
     expect(screen.getByTestId('url').textContent).toBe('/history?view=received');
 
-    fireEvent.click(tab('Feedback I gave'));
+    fireEvent.click(tab('Feedback I submitted'));
     expect(screen.queryByText('Parking Lot')).toBeNull();
     expect(await screen.findByText('Splitwise')).toBeDefined();
-    expect(screen.getByTestId('url').textContent).toBe('/history?view=given');
+    expect(screen.getByTestId('url').textContent).toBe('/history?view=submitted');
   });
 
   it('keeps the view in the URL when filtering by candidate', async () => {
     mockAuth('interviewer');
-    renderAt('/history?view=given');
+    renderAt('/history?view=submitted');
     fireEvent.click(await screen.findByText('Alex Rivera'));
-    expect(screen.getByTestId('url').textContent).toBe('/history?view=given&candidate=cand-given');
+    expect(screen.getByTestId('url').textContent).toBe('/history?view=submitted&candidate=cand-submitted');
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    expect(screen.getByTestId('url').textContent).toBe('/history?view=given');
+    expect(screen.getByTestId('url').textContent).toBe('/history?view=submitted');
   });
 
   it('keeps the tabs when an interviewer has received nothing yet', async () => {
@@ -123,10 +123,10 @@ describe('My Sessions views', () => {
     renderAt('/history?view=received');
 
     expect(await screen.findByText('No mock interview records yet')).toBeDefined();
-    expect(tab('Feedback I gave')).toBeDefined();
+    expect(tab('Feedback I submitted')).toBeDefined();
   });
 
-  it.each(['/history', '/history?view=given', '/history?view=received'])(
+  it.each(['/history', '/history?view=submitted', '/history?view=received'])(
     'shows candidates their own feedback at %s, with no tabs',
     async (entry) => {
       mockAuth('candidate');
