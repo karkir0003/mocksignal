@@ -708,7 +708,7 @@ BEGIN
       PERFORM set_config('request.jwt.claim.sub', v_case.caller::text, true);
       v_errcode := NULL;
       BEGIN
-        PERFORM public.set_user_role(v_case.target, v_case.new_role);
+        PERFORM public.set_user_role(v_case.target, v_case.new_role, 'x');
       EXCEPTION WHEN OTHERS THEN v_errcode := SQLSTATE;
       END;
       IF v_errcode IS DISTINCT FROM v_case.expected THEN
@@ -723,19 +723,29 @@ BEGIN
       OR (SELECT role FROM public.profiles WHERE id = v_user_id) <> 'interviewer' THEN
       RAISE EXCEPTION 'ROLE CHANGE FAILED: Promotion returned %', v_result;
     END IF;
-    v_result := public.set_user_role(v_user_id, 'interviewer');
+    v_result := public.set_user_role(v_user_id, 'interviewer', 'Again');
     IF (v_result ->> 'changed')::boolean THEN
       RAISE EXCEPTION 'ROLE CHANGE FAILED: Repeating a role counted as a change';
     END IF;
-    PERFORM public.set_user_role(v_user_id, 'candidate');
+    FOREACH v_sql IN ARRAY ARRAY[NULL, '', '  '] LOOP
+      v_errcode := NULL;
+      BEGIN
+        PERFORM public.set_user_role(v_user_id, 'candidate', v_sql);
+      EXCEPTION WHEN invalid_parameter_value THEN v_errcode := SQLSTATE;
+      END;
+      IF v_errcode IS NULL THEN
+        RAISE EXCEPTION 'ROLE CHANGE FAILED: A role changed without a reason';
+      END IF;
+    END LOOP;
+    PERFORM public.set_user_role(v_user_id, 'candidate', 'Left the team');
     IF (SELECT role FROM public.profiles WHERE id = v_user_id) <> 'candidate' THEN
       RAISE EXCEPTION 'ROLE CHANGE FAILED: Demotion did not apply';
     END IF;
 
     -- The history has exactly the two real changes
-    SELECT array_agg(concat_ws('|', old_role, new_role, COALESCE(reason, 'none')) ORDER BY new_role DESC) INTO v_history
+    SELECT array_agg(concat_ws('|', old_role, new_role, reason) ORDER BY new_role DESC) INTO v_history
     FROM public.role_change_audit WHERE actor_id = v_admin_id AND target_user_id = v_user_id;
-    IF v_history IS DISTINCT FROM ARRAY['candidate|interviewer|Joined the team', 'interviewer|candidate|none']
+    IF v_history IS DISTINCT FROM ARRAY['candidate|interviewer|Joined the team', 'interviewer|candidate|Left the team']
       OR (SELECT count(*) FROM public.role_change_audit WHERE actor_id IN (v_admin_id, v_grader_id, v_user_id)) <> 2 THEN
       RAISE EXCEPTION 'ROLE HISTORY FAILED: Recorded %', v_history;
     END IF;
@@ -952,10 +962,10 @@ BEGIN
       (1, 'approving an applicant',  v_applicant_id, 'interviewer', 'ok',              'interviewer|approved|in_app_banner|ok|none'),
       (2, 'demoting them',           v_applicant_id, 'candidate',   'left',            'candidate|revoked|in_app_banner|left|none'),
       (3, 'reinstating them',        v_applicant_id, 'interviewer', 'manual_approval', 'interviewer|approved|in_app_banner|manual_approval|none'),
-      (4, 'promoting someone new',   v_direct_id,    'interviewer', NULL,              'interviewer|approved|admin_manual|no reason|none')
+      (4, 'promoting someone new',   v_direct_id,    'interviewer', 'known',           'interviewer|approved|admin_manual|known|none')
     ) AS t(step, description, target, new_role, reason, expected) ORDER BY step LOOP
       PERFORM public.set_user_role(v_case.target, v_case.new_role, v_case.reason);
-      SELECT concat_ws('|', p.role, i.status, i.source, COALESCE(i.review_reason, 'no reason'), i.notification_status) INTO v_actual
+      SELECT concat_ws('|', p.role, i.status, i.source, i.review_reason, i.notification_status) INTO v_actual
       FROM public.profiles p JOIN public.interviewers i ON i.user_id = p.id
       WHERE p.id = v_case.target AND i.reviewed_by = v_admin_id AND i.reviewed_at IS NOT NULL AND i.notified_at IS NULL;
       IF v_actual IS DISTINCT FROM v_case.expected THEN
@@ -1051,6 +1061,8 @@ BEGIN
       ('the decision is revoked',          v_admin_id,     v_applicant_id, 'revoked',  'x',  '22023'),
       ('the decision is missing',          v_admin_id,     v_applicant_id, NULL,       'x',  '22023'),
       ('denying without a reason',         v_admin_id,     v_applicant_id, 'denied',   NULL, '22023'),
+      ('approving without a reason',       v_admin_id,     v_applicant_id, 'approved', NULL, '22023'),
+      ('approving with a blank reason',    v_admin_id,     v_applicant_id, 'approved', ' ',  '22023'),
       ('denying with a blank reason',      v_admin_id,     v_applicant_id, 'denied',   ' ',  '22023'),
       ('approving without an application', v_admin_id,     v_no_record,    'approved', 'x',  'PT404'),
       ('denying without an application',   v_admin_id,     v_no_record,    'denied',   'x',  'PT404'),
@@ -1072,9 +1084,9 @@ BEGIN
     FOR v_case IN SELECT * FROM (VALUES
       (1, 'denying',             'denied',   ' Not yet ', true,  'candidate|denied|Not yet'),
       (2, 'denying again',       'denied',   'Other',     false, 'candidate|denied|Not yet'),
-      (3, 'reinstating',         'approved', NULL,        true,  'interviewer|approved|manual_approval'),
-      (4, 'approving again',     'approved', 'Other',     false, 'interviewer|approved|manual_approval'),
-      (5, 'approving a pending', 'approved', ' ',         true,  'interviewer|approved|application_approved')
+      (3, 'reinstating',         'approved', 'Agreed',    true,  'interviewer|approved|Agreed'),
+      (4, 'approving again',     'approved', 'Other',     false, 'interviewer|approved|Agreed'),
+      (5, 'approving a pending', 'approved', 'Strong',    true,  'interviewer|approved|Strong')
     ) AS t(step, description, decision, reason, changed, expected) ORDER BY step LOOP
       IF v_case.step = 5 THEN
         PERFORM set_config('role', 'none', true);

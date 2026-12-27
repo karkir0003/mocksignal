@@ -382,7 +382,7 @@ export function submitEvaluation(
 export interface SetUserRoleInput {
   user_id: string;
   role: 'candidate' | 'interviewer';
-  reason: string | null;
+  reason: string;
 }
 
 export interface SetUserRoleResult {
