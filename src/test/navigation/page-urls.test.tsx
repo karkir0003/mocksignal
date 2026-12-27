@@ -32,6 +32,7 @@ const HEADINGS: Record<string, string> = {
   '/grade': 'Grade Mock Interview',
   '/questions': 'Question Bank',
   '/rubrics': 'Rubric Calibration Studio',
+  '/users': 'Users',
 };
 
 beforeEach(() => {
@@ -39,7 +40,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ interview_types: [], questions: [], evaluations: [] }), {
+        new Response(JSON.stringify({ interview_types: [], questions: [], evaluations: [], users: [] }), {
           status: 200,
         })
     )
@@ -52,7 +53,7 @@ afterEach(() => {
 });
 
 describe('Page URLs', () => {
-  it.each(['/grade', '/questions', '/rubrics'])('admins can open %s', async (path) => {
+  it.each(['/grade', '/questions', '/rubrics', '/users'])('admins can open %s', async (path) => {
     mockAuth('admin');
     renderAt(path);
 
@@ -74,6 +75,7 @@ describe('Page URLs', () => {
     ['/questions', 'Question Bank'],
     ['/questions/', 'Question Bank'],
     ['/rubrics', 'Manage Rubrics'],
+    ['/users', 'Users'],
   ])('sends interviewers who open %s to /grade and says why', async (path, label) => {
     mockAuth('interviewer');
     renderAt(path);
@@ -83,7 +85,7 @@ describe('Page URLs', () => {
     await expectUrl('/grade');
   });
 
-  it.each(['/grade', '/questions', '/rubrics'])(
+  it.each(['/grade', '/questions', '/rubrics', '/users'])(
     'sends candidates who open %s to /history',
     async (path) => {
       mockAuth('candidate');
@@ -92,7 +94,7 @@ describe('Page URLs', () => {
     }
   );
 
-  it.each(['/grade', '/questions', '/rubrics'])(
+  it.each(['/grade', '/questions', '/rubrics', '/users'])(
     'sends signed-out visitors from %s to sign in, then back',
     async (path) => {
       mockAuth(null);
@@ -117,7 +119,7 @@ describe('Page URLs', () => {
     expect(loads()).toBe(1);
   });
 
-  it.each(['/grade', '/questions', '/rubrics'])(
+  it.each(['/grade', '/questions', '/rubrics', '/users'])(
     'shows a permission message instead of an empty %s page when the API returns 403',
     async (path) => {
       mockAuth('admin');

@@ -336,7 +336,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 
 * **URL:** `/users`, added to `ADMIN_TABS` with `requires: 'canManageRoles'`. The open filter stays in the URL (`/users?filter=pending`).
 * **Filters:** `All Users`, `Pending` (with a count), `Interviewers`, `Denied` (`denied` and `revoked`). Searchable by name or email.
-* **Each row shows:** role, status, source, seniority, interviewing experience, tracks, and whether the email is verified. **Approve** and **Make Interviewer** are disabled for unverified users, with the reason shown.
+* **Each row shows:** role, with a note under it (how an interviewer joined, or where a candidate's application stands), seniority, interviewing experience, tracks, and whether the email is verified. **Approve** and **Make Interviewer** are disabled for unverified users, with the reason shown.
 * **Row Actions:**
 
 | Current State | Action | Result |

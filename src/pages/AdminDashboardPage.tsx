@@ -15,6 +15,7 @@ import { Loader2, Lock } from 'lucide-react';
 import { GradingFormTab } from '../components/admin/GradingFormTab';
 import { QuestionBankTab } from '../components/admin/QuestionBankTab';
 import { RubricStudioTab } from '../components/admin/RubricStudioTab';
+import { UsersTab } from '../components/admin/UsersTab';
 import { ApiError, fetchApi } from '../lib/apiClient';
 
 const RECENT_EVALUATIONS_LIMIT = 30;
@@ -287,6 +288,8 @@ export function AdminDashboardPage() {
           onNavigateToGrade={() => navigate(ADMIN_TABS[0].path)}
         />
       )}
+
+      {activeTab === 'users' && isTabPermitted && <UsersTab interviewTypes={interviewTypes} />}
     </div>
   );
 }

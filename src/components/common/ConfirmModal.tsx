@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, Loader2, X } from 'lucide-react';
 
@@ -11,6 +11,9 @@ interface ConfirmModalProps {
   variant?: 'danger' | 'primary';
   isLoading?: boolean;
   loadingLabel?: string;
+  /** Extra content below the description, such as a form field. */
+  children?: ReactNode;
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -24,6 +27,8 @@ export function ConfirmModal({
   variant = 'danger',
   isLoading = false,
   loadingLabel = 'Working...',
+  children,
+  confirmDisabled = false,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
@@ -87,6 +92,8 @@ export function ConfirmModal({
           </button>
         </div>
 
+        {children}
+
         <div className="mt-5 flex items-center justify-end gap-2">
           <button
             type="button"
@@ -99,7 +106,7 @@ export function ConfirmModal({
           <button
             type="button"
             onClick={onConfirm}
-            disabled={isLoading}
+            disabled={isLoading || confirmDisabled}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-sm transition disabled:opacity-60 ${
               isDanger
                 ? 'bg-rose-600 hover:bg-rose-700'
