@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { trackEvent } from '../lib/analytics';
 import { fetchApi } from '../lib/apiClient';
+import { InterviewerIntake } from '../components/history/InterviewerIntake';
 import { SessionFilterBar } from '../components/history/SessionFilterBar';
 import { CandidateStatsOverview } from '../components/history/CandidateStatsOverview';
 import { SessionsTable } from '../components/history/SessionsTable';
@@ -19,7 +20,7 @@ import { Inbox, Loader2, Users } from 'lucide-react';
 export const STAFF_SESSIONS_PAGE_SIZE = 100;
 
 export function CandidateHistoryPage() {
-  const { canGrade, isAdmin } = useAuth();
+  const { canGrade, isAdmin, role } = useAuth();
   const [searchParams] = useSearchParams();
   const activeView = getSessionView(canGrade, searchParams.get('view'));
 
@@ -53,6 +54,9 @@ export function CandidateHistoryPage() {
           ))}
         </nav>
       )}
+
+      {/* The role is null until the profile loads, so this never flashes for interviewers or admins */}
+      {role === 'candidate' && <InterviewerIntake source="history" />}
 
       {/* The key starts each view fresh, so one list never shows under the other's tab */}
       <SessionsView key={activeView.type} view={activeView} />

@@ -10,7 +10,7 @@ describe('DevQuickLogin Component', () => {
     expect(isDevLoginEnabled({ DEV: false })).toBe(false);
   });
 
-  it('renders all three synthetic dev accounts', () => {
+  it('renders every synthetic dev accounts', () => {
     const handleLogin = vi.fn();
     render(<DevQuickLogin onLogin={handleLogin} />);
 
@@ -21,6 +21,8 @@ describe('DevQuickLogin Component', () => {
     expect(screen.getByText('interviewer@mocksignal.local')).toBeDefined();
     expect(screen.getByText('Candidate')).toBeDefined();
     expect(screen.getByText('candidate@mocksignal.local')).toBeDefined();
+    expect(screen.getByText('Interviewer Applicant')).toBeDefined();
+    expect(screen.getByText('applicant@mocksignal.local')).toBeDefined();
   });
 
   it('triggers onLogin with the clicked account email', () => {
@@ -35,6 +37,9 @@ describe('DevQuickLogin Component', () => {
 
     fireEvent.click(screen.getByText('Candidate'));
     expect(handleLogin).toHaveBeenCalledWith('candidate@mocksignal.local');
+
+    fireEvent.click(screen.getByText('Interviewer Applicant'));
+    expect(handleLogin).toHaveBeenCalledWith('applicant@mocksignal.local');
   });
 
   it('disables buttons when isSubmitting is true', () => {

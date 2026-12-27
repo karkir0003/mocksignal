@@ -5,6 +5,7 @@ export { resolveTrackId, resolveTrackCriteriaMap } from '../lib/rubricMatching';
 import { FeedbackMarkdown } from '../components/common/FeedbackMarkdown';
 import { RubricScaleDescription } from '../components/common/RubricScaleDescription';
 import { HireabilityBadge, ScoreBadge, ScoreProgressBar } from '../components/common/Badges';
+import { InterviewerIntake } from '../components/history/InterviewerIntake';
 import { useToast } from '../components/common/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import { trackEvent } from '../lib/analytics';
@@ -51,7 +52,7 @@ const CRITERION_EXPLANATIONS: Record<string, string> = {
 
 export function PublicScorecardPage() {
   const { token } = useParams<{ token: string }>();
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const { success } = useToast();
 
   const [scorecard, setScorecard] = useState<PublicScorecard | null>(null);
@@ -266,7 +267,7 @@ export function PublicScorecardPage() {
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
-      {/* Top Banner (Unauthenticated) */}
+      {/* One prompt at a time: sign in first, then apply to be an interviewer */}
       {!user && (
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 p-4 sm:p-5 text-white shadow-md">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -292,6 +293,8 @@ export function PublicScorecardPage() {
           </div>
         </div>
       )}
+
+      {role === 'candidate' && <InterviewerIntake source="scorecard" />}
 
       {/* Header Card */}
       <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8">

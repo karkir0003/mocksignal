@@ -243,6 +243,7 @@ jobs:
               '| Admin | `admin@mocksignal.local` |',
               '| Interviewer | `interviewer@mocksignal.local` |',
               '| Candidate | `candidate@mocksignal.local` |',
+              '| Interviewer Applicant | `applicant@mocksignal.local` |',
               '',
               '> Protected by Cloudflare Access (`mocksignal-dev.cloudflareaccess.com`).'
             ].join('\n');
