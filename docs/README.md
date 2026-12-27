@@ -19,6 +19,7 @@ Product capabilities, user-facing flows, and core interview evaluation specifica
 - [BEHAVIORAL_RUBRIC_SPEC.md](./feature/BEHAVIORAL_RUBRIC_SPEC.md) — Calibrated behavioral interview rubric (BARS 1–5), engineering signal anchors, and question bank onboarding.
 - [API_INTERNALIZATION_SPEC.md](./feature/API_INTERNALIZATION_SPEC.md) — Hosting options analysis (Cloudflare Workers vs. Supabase Edge Functions vs. Node/Vercel), portable API boundary architecture, and Phase 1 Auth & Profile (`GET /api/v1/auth/profile`) spec (#60, #61).
 - [INTERVIEWER_ROLE_SERVER_SPEC.md](./feature/interviewer-role/INTERVIEWER_ROLE_SERVER_SPEC.md) — Interviewer role permissions, RLS, custom questions, and audited role changes (#23).
+- [INTERVIEWER_ONBOARDING_SPEC.md](./feature/interviewer-role/INTERVIEWER_ONBOARDING_SPEC.md) — Interviewer applications, admin approvals, and decision emails (#128, #26).
 
 ---
 
