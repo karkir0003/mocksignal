@@ -10,7 +10,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/common/Toast';
 import { trackEvent } from '../lib/analytics';
-import { ADMIN_TABS, findTabByPath, getPermittedTabs } from '../lib/adminTabs';
+import { ADMIN_TABS, findTabByPath } from '../lib/adminTabs';
 import { Loader2, Lock } from 'lucide-react';
 import { GradingFormTab } from '../components/admin/GradingFormTab';
 import { QuestionBankTab } from '../components/admin/QuestionBankTab';
@@ -110,7 +110,6 @@ export function AdminDashboardPage() {
   const { capabilities } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const permittedTabs = getPermittedTabs(capabilities);
   const requestedTab = findTabByPath(pathname) ?? ADMIN_TABS[0];
   const isTabPermitted = capabilities[requestedTab.requires];
   // StaffRoute already requires canGrade, so the default tab is always permitted here
@@ -220,40 +219,11 @@ export function AdminDashboardPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-10">
-      {/* Top Header & Tab Navigation */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pb-6 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-            {currentTab.heading}
-          </h1>
-          <p className="text-sm text-slate-600 mt-1">{currentTab.description}</p>
-        </div>
-
-        {/* Tab switchers */}
-        {permittedTabs.length > 1 && (
-          <div className="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 self-start sm:self-auto shadow-2xs">
-            {permittedTabs.map(({ id, path, icon: Icon, label }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => navigate(path)}
-                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                  activeTab === id
-                    ? 'bg-white text-blue-600 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Icon className="h-4 w-4 text-blue-600" />
-                <span>{label}</span>
-                {id === 'questions' && (
-                  <span className="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700">
-                    {allQuestions.length}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
+      <div className="pb-6 border-b border-slate-200">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+          {currentTab.heading}
+        </h1>
+        <p className="text-sm text-slate-600 mt-1">{currentTab.description}</p>
       </div>
 
       {/* Tab Panels */}

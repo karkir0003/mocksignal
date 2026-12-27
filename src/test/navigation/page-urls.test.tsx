@@ -61,14 +61,15 @@ describe('Page URLs', () => {
     await expectUrl(path);
   });
 
-  it('interviewers can open /grade, with no tab buttons', async () => {
+  it('interviewers can open /grade, without links to admin pages', async () => {
     mockAuth('interviewer');
     renderAt('/grade');
 
     expect(await heading('Grade Mock Interview')).toBeDefined();
     await expectUrl('/grade');
-    expect(screen.queryByRole('button', { name: /Question Bank/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Manage Rubrics/ })).toBeNull();
+    for (const name of ['Question Bank', 'Rubrics', 'Users']) {
+      expect(screen.queryByRole('link', { name })).toBeNull();
+    }
   });
 
   it.each([
@@ -113,7 +114,7 @@ describe('Page URLs', () => {
 
     fireEvent.click(screen.getByRole('link', { name: 'Question Bank' }));
     expect(await heading('Question Bank')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: /Manage Rubrics/ }));
+    fireEvent.click(screen.getByRole('link', { name: 'Rubrics' }));
     expect(await heading('Rubric Calibration Studio')).toBeDefined();
     await expectUrl('/rubrics');
     expect(loads()).toBe(1);
