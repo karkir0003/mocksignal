@@ -83,33 +83,28 @@ describe('PATCH /api/v1/users/:id/role', () => {
     });
   });
 
-  it('does not need a reason', async () => {
-    const rpc = stubSupabase('admin', 200, { user_id: USER_ID, role: 'candidate', changed: false });
-    const { res } = await changeRole({ role: 'candidate' });
-    expect(res.status).toBe(200);
-    expect(JSON.parse(String(rpc.mock.calls[0][0]!.body)).p_reason).toBeNull();
-  });
-
   it('returns 401 when signed out', async () => {
     const rpc = stubSupabase('admin');
-    const { res } = await changeRole({ role: 'interviewer' }, PATH, false);
+    const { res } = await changeRole({ role: 'interviewer', reason: 'Joined the team' }, PATH, false);
     expect(res.status).toBe(401);
     expect(rpc).not.toHaveBeenCalled();
   });
 
   it.each(['interviewer', 'candidate'] as const)('returns 403 for %ss', async (role) => {
     const rpc = stubSupabase(role);
-    const { res } = await changeRole({ role: 'interviewer' });
+    const { res } = await changeRole({ role: 'interviewer', reason: 'Joined the team' });
     expect(res.status).toBe(403);
     expect(rpc).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['an invalid user id', { role: 'interviewer' }, '/api/v1/users/not-a-uuid/role'],
+    ['an invalid user id', { role: 'interviewer', reason: 'x' }, '/api/v1/users/not-a-uuid/role'],
     ['invalid JSON', '{', PATH],
     ['a body that is not an object', [], PATH],
-    ['a missing role', {}, PATH],
-    ['the admin role', { role: 'admin' }, PATH],
+    ['a missing role', { reason: 'x' }, PATH],
+    ['the admin role', { role: 'admin', reason: 'x' }, PATH],
+    ['a missing reason', { role: 'candidate' }, PATH],
+    ['a blank reason', { role: 'candidate', reason: '  ' }, PATH],
     ['a reason that is not text', { role: 'interviewer', reason: 1 }, PATH],
     ['a reason that is too long', { role: 'interviewer', reason: 'x'.repeat(501) }, PATH],
   ])('returns 400 for %s', async (_name, body, path) => {
@@ -129,7 +124,7 @@ describe('PATCH /api/v1/users/:id/role', () => {
     [500, 'XX000', 'internal detail', 502, 'Failed to change role'],
   ])('maps database error %i %s "%s" to %i', async (status, code, message, expected, error) => {
     stubSupabase('admin', status, { code, message });
-    const { res } = await changeRole({ role: 'interviewer' });
+    const { res } = await changeRole({ role: 'interviewer', reason: 'Joined the team' });
     expect(res.status).toBe(expected);
     expect(await res.json()).toEqual({ error });
   });

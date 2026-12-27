@@ -21,20 +21,18 @@ function parseRoleBody(
   if (role !== 'candidate' && role !== 'interviewer') {
     return { ok: false, error: 'role must be candidate or interviewer' };
   }
-  if (reason === undefined || reason === null) {
-    return { ok: true, data: { role, reason: null } };
+  const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
+  if (!trimmedReason || trimmedReason.length > MAX_REASON_LENGTH) {
+    return { ok: false, error: `reason is required, with at most ${MAX_REASON_LENGTH} characters` };
   }
-  if (typeof reason !== 'string' || reason.trim().length > MAX_REASON_LENGTH) {
-    return { ok: false, error: `reason must be text of at most ${MAX_REASON_LENGTH} characters` };
-  }
-  return { ok: true, data: { role, reason: reason.trim() || null } };
+  return { ok: true, data: { role, reason: trimmedReason } };
 }
 
 usersRoutes.use('*', requireAuth);
 
 /**
  * PATCH /api/v1/users/:id/role
- * Makes a user an interviewer or a candidate. Only admins can call this endpoint. Each change is audited
+ * Makes a user an interviewer or a candidate. Only admins can call this endpoint. Each change needs a reason and is audited
  */
 usersRoutes.patch('/:id/role', async (c) => {
   const { token, capabilities } = c.get('auth');
