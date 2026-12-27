@@ -2,8 +2,13 @@ import { Hono } from 'hono';
 import { wrapTime } from 'hono/timing';
 import { requireAuth, type WorkerHonoEnv } from '../_shared/auth';
 import { getSupabaseConfig } from '../_shared/env';
+import { sendInterviewerEmail } from '../_shared/interviewerEmails';
 import { logError } from '../_shared/log';
-import { reviewApplication, type ReviewApplicationInput } from '../_shared/queries';
+import {
+  getInterviewerContact,
+  reviewApplication,
+  type ReviewApplicationInput,
+} from '../_shared/queries';
 import { isValidUuid, parseReason } from '../_shared/validation';
 
 export const interviewersRoutes = new Hono<WorkerHonoEnv>();
@@ -28,7 +33,7 @@ interviewersRoutes.use('*', requireAuth);
 
 /**
  * PATCH /api/v1/interviewers/:userId
- * Approves or denies an application. Only admins can call this endpoint.
+ * Approves or denies an application, and emails the applicant. Only admins can call this endpoint.
  */
 interviewersRoutes.patch('/:userId', async (c) => {
   const { token, capabilities } = c.get('auth');
@@ -83,9 +88,62 @@ interviewersRoutes.patch('/:userId', async (c) => {
     }
 
     c.header('Cache-Control', 'private, no-store');
-    return c.json(res.data);
+    if (!res.data.changed) return c.json(res.data);
+    const notification = await sendInterviewerEmail(c, config, { token, userId });
+    return c.json({ ...res.data, notification });
   } catch (err) {
     logError('interviewers.review', err, c);
     return c.json({ error: 'Failed to review application' }, 500);
+  }
+});
+
+/**
+ * POST /api/v1/interviewers/:userId/notification
+ * Sends the latest decision email again, only if it failed. Only admins can call this endpoint.
+ */
+interviewersRoutes.post('/:userId/notification', async (c) => {
+  const { token, capabilities } = c.get('auth');
+  if (!capabilities.canManageRoles) {
+    return c.json({ error: 'Forbidden' }, 403);
+  }
+
+  const userId = c.req.param('userId').trim();
+  if (!isValidUuid(userId)) {
+    return c.json({ error: 'Invalid user id' }, 400);
+  }
+
+  const config = getSupabaseConfig(c.env);
+  if (!config) {
+    return c.json({ error: 'Internal server error' }, 500);
+  }
+
+  try {
+    const res = await wrapTime(
+      c,
+      'db_interviewer_contact',
+      getInterviewerContact(config, { token, userId }),
+      'Interviewer contact RPC'
+    );
+    if (!res.ok || !res.data) {
+      if (res.status === 401) return c.json({ error: 'Unauthorized' }, 401);
+      if (res.status === 403) return c.json({ error: 'Forbidden' }, 403);
+      if (res.error?.code === 'PT404') {
+        return c.json({ error: 'No interviewer record found' }, 404);
+      }
+      return c.json({ error: 'Failed to load interviewer record' }, 502);
+    }
+    if (res.data.notification_status !== 'failed') {
+      return c.json({ error: 'There is no failed email to resend' }, 409);
+    }
+
+    const notification = await sendInterviewerEmail(c, config, { token, userId, contact: res.data });
+    if (notification === 'failed') {
+      return c.json({ error: 'Failed to send email' }, 502);
+    }
+    c.header('Cache-Control', 'private, no-store');
+    return c.json({ user_id: userId, notification });
+  } catch (err) {
+    logError('interviewers.resend', err, c);
+    return c.json({ error: 'Failed to send email' }, 500);
   }
 });

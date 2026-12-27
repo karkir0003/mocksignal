@@ -1,5 +1,5 @@
 import type { HistoryEvaluation } from '../../../src/lib/candidateStats';
-import type { RubricCriterion, UserList } from '../../../src/types';
+import type { Interviewer, RubricCriterion, UserList } from '../../../src/types';
 import { normalizeQuestionTitle } from '../../../src/lib/questionTitle';
 import type { getSupabaseConfig } from './env';
 import { fetchSupabaseJson } from './supabase';
@@ -434,6 +434,41 @@ export function reviewApplication(
     method: 'POST',
     token: params.token,
     body: { p_user_id: input.user_id, p_decision: input.decision, p_reason: input.reason },
+  });
+}
+
+export interface InterviewerContact
+  extends Pick<Interviewer, 'status' | 'review_reason' | 'notification_status'> {
+  email: string;
+  /** From their account, or else their scorecards. */
+  name: string | null;
+}
+
+/**
+ * Calls the `public.get_interviewer_contact` Postgres RPC using the caller's JWT. It repeats the admin check.
+ */
+export function getInterviewerContact(
+  config: SupabaseConfig,
+  params: { token: string; userId: string }
+) {
+  return fetchSupabaseJson<InterviewerContact>(config, '/rest/v1/rpc/get_interviewer_contact', {
+    method: 'POST',
+    token: params.token,
+    body: { p_user_id: params.userId },
+  });
+}
+
+/**
+ * Calls the `public.record_interviewer_notification` Postgres RPC using the caller's JWT.
+ */
+export function recordInterviewerNotification(
+  config: SupabaseConfig,
+  params: { token: string; userId: string; status: 'sent' | 'failed' }
+) {
+  return fetchSupabaseJson<unknown>(config, '/rest/v1/rpc/record_interviewer_notification', {
+    method: 'POST',
+    token: params.token,
+    body: { p_user_id: params.userId, p_status: params.status },
   });
 }
 

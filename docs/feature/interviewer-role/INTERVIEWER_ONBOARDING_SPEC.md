@@ -276,10 +276,11 @@ to authenticated;
 
 Do the same for the two functions below. `set_user_role` keeps its existing access, as long as it is recreated with `create or replace` and the same parameters.
 
-Two smaller admin-only functions support the UI:
+Three smaller admin-only functions support the UI:
 
 * **`list_users(p_filter, p_search, p_limit, p_offset)`** returns each user's email, name, role, **whether their email is verified**, and interviewer record. The name comes from their account, or else from their scorecards. A function is needed because `email_confirmed_at` lives in `auth.users`.
 * **`record_interviewer_notification(p_user_id, p_status)`** saves whether the decision email was `sent` or `failed`.
+* **`get_interviewer_contact(p_user_id)`** returns what the email needs: address, name, status, reason, and the result of the last email.
 
 ### 5.3 Backfill & Data Quality Check
 
@@ -320,15 +321,16 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 
 * **When:** The Worker sends one after a decision, a direct promotion, or a demotion, and only if the function returned `changed: true`. A repeated click sends nothing. Both `PATCH` endpoints share one helper.
 * **If it fails:** The decision stands. The Worker records `failed`, and Mission Control shows **Resend email**. It shows only for `failed`, so backfilled records (`none`) can never be emailed by accident. There is no queue or scheduled job.
-* **Sender:** `RESEND_FROM_EMAIL`, with `Reply-To` set to `VITE_SUPPORT_EMAIL`. Neither address is written in code.
-* **Simulated** when `RESEND_API_KEY` is unset, as reports are today.
+* **Sender:** `RESEND_FROM_EMAIL`, with `Reply-To` set to `SUPPORT_EMAIL`. Neither address is written in code.
+* **No support address set:** The emails still go out, without inviting a reply.
+* **Simulated** when `RESEND_API_KEY` is unset, as reports are today. Nothing is recorded.
 * **Applicant and admin text** (such as the denial reason) is escaped with `escapeHtml`.
 
 | Email | Content |
 | :--- | :--- |
-| Approved | Welcome, a link to `/grade`, and a note to reload MockSignal if it is already open |
-| Denied | A polite note, the reason, and an invitation to reply with questions |
-| Revoked | Access has ended, their past scorecards are kept, and an invitation to reply. The admin's reason is not included. |
+| Approved | They can now run mock interviews, a link to `/grade` (campaign `interviewer_onboarding`), and a note to refresh MockSignal if it is already open |
+| Denied | A polite note, the reason, and an invitation to reply for another look |
+| Revoked | Access has ended, candidates can still open their past scorecards, and an invitation to reply. The admin's reason is not included. |
 
 ### 5.6 Admin "Mission Control" Page
 
@@ -361,7 +363,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 | `denied` / `revoked` | A subtle notice with a support email link |
 
 * **Modal:** Three required questions, listed below.
-* **Support link:** A persistent footer link to `VITE_SUPPORT_EMAIL`.
+* **Support link:** A persistent footer link to `SUPPORT_EMAIL`.
 * **Analytics:** `interviewer_banner_clicked`, `interviewer_application_submitted`, and `interviewer_application_reviewed` (`decision`). Never send names, emails, answers, or reasons.
 
 #### Modal Questions
@@ -383,7 +385,7 @@ The answers are for information only and visible only to the applicant and admin
 
 ### 5.9 Tips
 
-Every scorecard uses one Stripe link, whoever ran the interview. Tips support MockSignal, so the wording on scorecards and emails must not suggest that the money goes to the interviewer. The scorecard page already reads this way. The report email says a tip supports "the care put into each evaluation", which should be reworded in Phase 2.
+Every scorecard uses one Stripe link, whoever ran the interview. Tips support MockSignal, so the wording on scorecards and emails must not suggest that the money goes to the interviewer. The scorecard page already reads this way. The report email uses the same wording.
 
 ### 5.10 Verification Checklist
 

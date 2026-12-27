@@ -77,7 +77,7 @@ describe('PATCH /api/v1/interviewers/:userId', () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(await res.json()).toEqual(result);
+    expect(await res.json()).toEqual(result.changed ? { ...result, notification: 'simulated' } : result);
     const init = rpc.mock.calls[0][0]!;
     expect(new Headers(init.headers).get('Authorization')).toBe(token);
     expect(JSON.parse(String(init.body))).toEqual({

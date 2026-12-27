@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { wrapTime } from 'hono/timing';
 import { requireAuth, type WorkerHonoEnv } from '../_shared/auth';
 import { getSupabaseConfig } from '../_shared/env';
+import { sendInterviewerEmail } from '../_shared/interviewerEmails';
 import { logError } from '../_shared/log';
 import { parsePage } from '../_shared/pagination';
 import {
@@ -91,7 +92,7 @@ usersRoutes.get('/', async (c) => {
 
 /**
  * PATCH /api/v1/users/:id/role
- * Makes a user an interviewer or a candidate. Only admins can call this endpoint. Each change is audited
+ * Makes a user an interviewer or a candidate, and emails them. Only admins can call this endpoint. Each change is audited
  */
 usersRoutes.patch('/:id/role', async (c) => {
   const { token, capabilities } = c.get('auth');
@@ -129,7 +130,7 @@ usersRoutes.patch('/:id/role', async (c) => {
       'Set user role RPC'
     );
 
-    if (!res.ok) {
+    if (!res.ok || !res.data) {
       if (res.status === 400) return c.json({ error: 'Invalid role change' }, 400);
       if (res.status === 401) return c.json({ error: 'Unauthorized' }, 401);
       if (res.status === 403) {
@@ -145,7 +146,9 @@ usersRoutes.patch('/:id/role', async (c) => {
     }
 
     c.header('Cache-Control', 'private, no-store');
-    return c.json(res.data);
+    if (!res.data.changed) return c.json(res.data);
+    const notification = await sendInterviewerEmail(c, config, { token, userId: id });
+    return c.json({ ...res.data, notification });
   } catch (err) {
     logError('users.set_role', err, c);
     return c.json({ error: 'Failed to change role' }, 500);

@@ -32,7 +32,7 @@ Create payment link to MockSignal product on Stripe
 ### B. Transactional Evaluation Email ([`functions/api/send-report.ts`](../../functions/api/send-report.ts))
 * **Placement**: Callout box within the HTML email dispatched to candidates via Resend.
 * **Email Copy**:
-  > 💸 **Loving MockSignal?** Feel free to leave a [tip on Stripe](${stripeTipUrl}) — it directly supports the care put into each evaluation and making MockSignal the go-to mock interview platform for candidates.
+  > 💸 **Loving MockSignal?** Feel free to leave a [tip on Stripe](${stripeTipUrl}) — it directly supports the care and effort put into making MockSignal the go-to mock interview feedback platform.
 * **Link Target**:
   ```text
   {STRIPE_TIP_URL}?utm_source=mocksignal&utm_medium=email&utm_campaign=interview_evaluation&utm_content=stripe_tip_email

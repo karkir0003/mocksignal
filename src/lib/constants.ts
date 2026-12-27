@@ -44,6 +44,21 @@ export function buildScorecardReportUrl(
 }
 
 /**
+ * Builds the grading page URL used in interviewer emails, with UTM attribution parameters.
+ */
+export function buildInterviewerGradeUrl(
+  baseUrl: string,
+  content: string = 'start_grading_cta'
+): string {
+  const url = new URL('/grade', baseUrl);
+  url.searchParams.set('utm_source', 'mocksignal');
+  url.searchParams.set('utm_medium', 'email');
+  url.searchParams.set('utm_campaign', 'interviewer_onboarding');
+  url.searchParams.set('utm_content', content);
+  return url.toString();
+}
+
+/**
  * Builds a candidate history sign-in URL with UTM attribution parameters.
  */
 export function buildCandidateHistoryLoginUrl(

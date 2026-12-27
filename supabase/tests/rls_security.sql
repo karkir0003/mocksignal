@@ -1237,3 +1237,88 @@ BEGIN
 
   RAISE NOTICE 'SUCCESS: All user list assertions passed!';
 END $$;
+
+
+-- ==============================================================================
+-- Interviewer Emails (get_interviewer_contact, record_interviewer_notification, #162)
+-- ==============================================================================
+DO $$
+DECLARE
+  v_admin_id  uuid := gen_random_uuid();
+  v_person_id uuid := gen_random_uuid();
+  v_nobody_id uuid := gen_random_uuid();
+  v_case      record;
+  v_actual    text;
+  v_errcode   text;
+BEGIN
+  BEGIN
+    INSERT INTO auth.users (id, email, email_confirmed_at) VALUES
+      (v_admin_id,  'znotify-admin@example.com',  now()),
+      (v_person_id, 'znotify-person@example.com', now());
+    UPDATE public.profiles SET role = 'admin' WHERE id = v_admin_id;
+    INSERT INTO public.candidates (email, full_name) VALUES ('znotify-person@example.com', 'Scorecard Name');
+    INSERT INTO public.interviewers (user_id, status, source, review_reason)
+    VALUES (v_person_id, 'denied', 'in_app_banner', 'Not yet');
+
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('role', 'authenticated', true);
+
+    -- Every refused call. People cannot mark their own email as sent.
+    FOR v_case IN SELECT * FROM (VALUES
+      ('a candidate reads a contact',    v_person_id, v_person_id, NULL,     '42501'),
+      ('a candidate records an email',   v_person_id, v_person_id, 'sent',   '42501'),
+      ('the contact has no record',      v_admin_id,  v_nobody_id, NULL,     'PT404'),
+      ('the recorded user has no record', v_admin_id, v_nobody_id, 'sent',   'PT404'),
+      ('the status is not a result',     v_admin_id,  v_person_id, 'none',   '22023')
+    ) AS t(description, caller, target, status, expected) LOOP
+      PERFORM set_config('request.jwt.claim.sub', v_case.caller::text, true);
+      v_errcode := NULL;
+      BEGIN
+        IF v_case.status IS NULL THEN
+          PERFORM public.get_interviewer_contact(v_case.target);
+        ELSE
+          PERFORM public.record_interviewer_notification(v_case.target, v_case.status);
+        END IF;
+      EXCEPTION WHEN OTHERS THEN v_errcode := SQLSTATE;
+      END;
+      IF v_errcode IS DISTINCT FROM v_case.expected THEN
+        RAISE EXCEPTION 'NOTIFICATION BREACH: when %, expected % but got %', v_case.description, v_case.expected, COALESCE(v_errcode, 'success');
+      END IF;
+    END LOOP;
+
+    PERFORM set_config('request.jwt.claim.sub', v_admin_id::text, true);
+
+    -- Recording a result leaves the decision alone
+    FOR v_case IN SELECT * FROM (VALUES
+      (1, 'failed', 'denied|Not yet|failed|f'),
+      (2, 'sent',   'denied|Not yet|sent|t')
+    ) AS t(step, status, expected) ORDER BY step LOOP
+      PERFORM public.record_interviewer_notification(v_person_id, v_case.status);
+      SELECT concat_ws('|', status, review_reason, notification_status, notified_at IS NOT NULL) INTO v_actual
+      FROM public.interviewers WHERE user_id = v_person_id;
+      IF v_actual IS DISTINCT FROM v_case.expected THEN
+        RAISE EXCEPTION 'NOTIFICATION FAILED: after %, the record was %', v_case.status, v_actual;
+      END IF;
+    END LOOP;
+
+    SELECT concat_ws('|', x ->> 'email', x ->> 'name', x ->> 'status', x ->> 'review_reason', x ->> 'notification_status')
+    INTO v_actual FROM public.get_interviewer_contact(v_person_id) x;
+    IF v_actual IS DISTINCT FROM 'znotify-person@example.com|Scorecard Name|denied|Not yet|sent' THEN
+      RAISE EXCEPTION 'NOTIFICATION FAILED: The contact was %', v_actual;
+    END IF;
+
+    IF has_function_privilege('anon', 'public.get_interviewer_contact(uuid)', 'EXECUTE')
+      OR has_function_privilege('anon', 'public.record_interviewer_notification(uuid, text)', 'EXECUTE') THEN
+      RAISE EXCEPTION 'NOTIFICATION BREACH: anon can call a notification function';
+    END IF;
+
+    RAISE EXCEPTION '__NOTIFICATION_TEST_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__NOTIFICATION_TEST_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All interviewer notification assertions passed!';
+END $$;
