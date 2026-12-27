@@ -80,7 +80,12 @@ function renderUsers(entry = '/users') {
 }
 
 const button = (name: string | RegExp) => screen.findByRole('button', { name });
-const reasonBox = () => screen.getByLabelText<HTMLTextAreaElement>(/^Reason/);
+const reasonBox = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: /reason/i });
+const chooseReason = (name: string) => {
+  const select = screen.getByRole('combobox', { name: /^Reason/ });
+  const option = within(select).getByRole<HTMLOptionElement>('option', { name });
+  fireEvent.change(select, { target: { value: option.value } });
+};
 const confirmButton = (name: string) =>
   within(screen.getByRole('dialog')).getByRole<HTMLButtonElement>('button', { name });
 
@@ -118,6 +123,7 @@ describe('Actions for each user', () => {
     renderUsers();
 
     fireEvent.click(await button(label));
+    if (label === 'Reinstate') chooseReason('Other');
     fireEvent.change(reasonBox(), { target: { value: '  Good fit ' } });
     fireEvent.click(confirmButton(label));
 
@@ -157,11 +163,41 @@ describe('The reason form', () => {
     expect(reasonBox().value).toBe('');
   });
 
-  it('starts Reinstate with manual_approval', async () => {
-    stubApi([buildUser('candidate', 'revoked')]);
+  it('offers common reasons for Reinstate, with none chosen at first', async () => {
+    const { changes } = stubApi([buildUser('candidate', 'revoked')]);
     renderUsers();
     fireEvent.click(await button('Reinstate'));
-    expect(reasonBox().value).toBe('manual_approval');
+
+    expect(screen.getAllByRole('option').map(({ textContent }) => textContent)).toEqual([
+      'Choose a reason',
+      'Denied by mistake',
+      'Recommended by someone we trust',
+      'Resolution by email',
+      'Other',
+    ]);
+    expect(confirmButton('Reinstate').disabled).toBe(true);
+    expect(screen.queryByRole('textbox', { name: /reason/i })).toBeNull();
+
+    chooseReason('Recommended by someone we trust');
+    fireEvent.click(confirmButton('Reinstate'));
+    await waitFor(() =>
+      expect(changes[0]?.body).toEqual({
+        decision: 'approved',
+        reason: 'Recommended by someone we trust',
+      })
+    );
+  });
+
+  it('needs a written reason after choosing Other', async () => {
+    stubApi([buildUser('candidate', 'denied')]);
+    renderUsers();
+    fireEvent.click(await button('Reinstate'));
+    chooseReason('Other');
+    expect(confirmButton('Reinstate').disabled).toBe(true);
+    fireEvent.change(reasonBox(), { target: { value: 'x'.repeat(501) } });
+    expect(confirmButton('Reinstate').disabled).toBe(true);
+    fireEvent.change(reasonBox(), { target: { value: 'Back from leave' } });
+    expect(confirmButton('Reinstate').disabled).toBe(false);
   });
 
   it('keeps the form open and shows the error when the change is refused', async () => {
@@ -186,6 +222,7 @@ describe('The reason form', () => {
     stubApi([buildUser('candidate', 'denied')], () => Response.json(result));
     renderUsers();
     fireEvent.click(await button('Reinstate'));
+    chooseReason('Denied by mistake');
     fireEvent.click(confirmButton('Reinstate'));
     expect(await screen.findByText(message)).toBeDefined();
     expect(track).toHaveBeenCalledTimes(result.changed ? 1 : 0);

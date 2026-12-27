@@ -10,8 +10,8 @@ export interface UserAction {
   /** Explains what will happen, shown before the admin confirms. */
   describe: (name: string) => string;
   doneTitle: string;
-  /** Starting text for the reason. The admin can change it. */
-  defaultReason?: string;
+  /** Common reasons to pick from. The admin can always write their own instead. */
+  commonReasons?: string[];
   /** Actions that give access need a verified email. */
   needsVerifiedEmail: boolean;
   /** Applications are reviewed by decision; other changes set the role directly. */
@@ -67,7 +67,11 @@ export const USER_ACTIONS: Record<UserActionId, UserAction> = {
     variant: 'primary',
     describe: (name) => `${name} will be able to grade interviews, and will get an email.`,
     doneTitle: 'Interviewer reinstated',
-    defaultReason: 'manual_approval',
+    commonReasons: [
+      'Denied by mistake',
+      'Recommended by someone we trust',
+      'Resolution by email',
+    ],
     needsVerifiedEmail: true,
     change: { decision: 'approved' },
   },

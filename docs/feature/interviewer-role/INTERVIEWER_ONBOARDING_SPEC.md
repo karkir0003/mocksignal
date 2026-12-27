@@ -345,7 +345,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 | `pending` | **Approve** | `approved`, role `interviewer` |
 | `pending` | **Deny** | `denied`, role unchanged. The form says the applicant will see the reason. |
 | `approved` | **Demote** | `revoked`, role `candidate`. Asks for confirmation. |
-| `denied` / `revoked` | **Reinstate** | `approved`, role `interviewer`. The reason starts as `manual_approval` and can be changed. |
+| `denied` / `revoked` | **Reinstate** | `approved`, role `interviewer`. The admin picks a common reason (denied by mistake, recommended by someone we trust, resolution by email) or chooses Other and writes one. |
 
 * **Every action asks for a reason.** The server refuses a change without one.
 * **Denied, then approved:** A denied applicant replies to the email and the conversation continues with support. If it becomes a yes, the admin uses **Reinstate**. The original `source` is kept, and `review_reason` becomes the new reason. Applicants cannot reapply in-app.
