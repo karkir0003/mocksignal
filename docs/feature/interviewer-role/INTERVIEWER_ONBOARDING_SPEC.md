@@ -278,7 +278,7 @@ Do the same for the two functions below. `set_user_role` keeps its existing acce
 
 Two smaller admin-only functions support the UI:
 
-* **`list_users(p_filter, p_search, p_limit, p_offset)`** returns each user's email, name, role, **whether their email is verified**, and interviewer record. A function is needed because `email_confirmed_at` lives in `auth.users`.
+* **`list_users(p_filter, p_search, p_limit, p_offset)`** returns each user's email, name, role, **whether their email is verified**, and interviewer record. The name comes from their account, or else from their scorecards. A function is needed because `email_confirmed_at` lives in `auth.users`.
 * **`record_interviewer_notification(p_user_id, p_status)`** saves whether the decision email was `sent` or `failed`.
 
 ### 5.3 Backfill & Data Quality Check

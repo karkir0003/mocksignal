@@ -3,10 +3,19 @@ import { wrapTime } from 'hono/timing';
 import { requireAuth, type WorkerHonoEnv } from '../_shared/auth';
 import { getSupabaseConfig } from '../_shared/env';
 import { logError } from '../_shared/log';
-import { setUserRole, type SetUserRoleInput } from '../_shared/queries';
+import { parsePage } from '../_shared/pagination';
+import {
+  listUsers,
+  setUserRole,
+  USER_FILTERS,
+  type SetUserRoleInput,
+  type UserFilter,
+} from '../_shared/queries';
 import { isValidUuid } from '../_shared/validation';
 
 const MAX_REASON_LENGTH = 500;
+const MAX_SEARCH_LENGTH = 100;
+const PAGE_LIMITS = { defaultLimit: 50, maxLimit: 100 };
 
 export const usersRoutes = new Hono<WorkerHonoEnv>();
 
@@ -28,7 +37,60 @@ function parseRoleBody(
   return { ok: true, data: { role, reason: trimmedReason } };
 }
 
+function isUserFilter(value: string): value is UserFilter {
+  return (USER_FILTERS as readonly string[]).includes(value);
+}
+
 usersRoutes.use('*', requireAuth);
+
+/**
+ * GET /api/v1/users?filter=&search=&limit=&offset=
+ * Lists users with their interviewer record, plus how many applications are pending. Only admins can call this endpoint.
+ */
+usersRoutes.get('/', async (c) => {
+  const { token, capabilities } = c.get('auth');
+  if (!capabilities.canManageRoles) {
+    return c.json({ error: 'Forbidden' }, 403);
+  }
+
+  const filter = c.req.query('filter') ?? 'all';
+  if (!isUserFilter(filter)) {
+    return c.json({ error: 'Invalid filter parameter' }, 400);
+  }
+
+  const search = c.req.query('search')?.trim() || null;
+  if (search && search.length > MAX_SEARCH_LENGTH) {
+    return c.json({ error: 'Invalid search parameter' }, 400);
+  }
+
+  const parsedPage = parsePage(c.req.query(), PAGE_LIMITS);
+  if (!parsedPage.ok) {
+    return c.json({ error: parsedPage.error }, 400);
+  }
+
+  const config = getSupabaseConfig(c.env);
+  if (!config) {
+    return c.json({ error: 'Internal server error' }, 500);
+  }
+
+  try {
+    const res = await wrapTime(
+      c,
+      'db_list_users',
+      listUsers(config, { token, filter, search, ...parsedPage.page }),
+      'List users RPC'
+    );
+    if (!res.ok || !res.data) {
+      return c.json({ error: 'Failed to load users' }, 502);
+    }
+
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(res.data);
+  } catch (err) {
+    logError('users.list', err, c);
+    return c.json({ error: 'Failed to load users' }, 500);
+  }
+});
 
 /**
  * PATCH /api/v1/users/:id/role
