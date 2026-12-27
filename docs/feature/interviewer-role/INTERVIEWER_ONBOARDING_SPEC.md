@@ -105,7 +105,7 @@ create table public.interviewers (
   -- Latest decision (role changes are also in public.role_change_audit)
   reviewed_by uuid references auth.users(id) on delete set null,
   reviewed_at timestamptz,
-  denial_reason text check (char_length(denial_reason) <= 500),  -- kept if later approved
+  review_reason text check (char_length(review_reason) <= 500),  -- latest reason, whatever the decision
   -- Result of the latest decision email
   notification_status text not null default 'none' check (notification_status in ('none', 'sent', 'failed')),
   notified_at timestamptz,
@@ -192,14 +192,16 @@ $$;
 ```sql
   -- Keep the interviewer record in step with the role
   if p_role = 'interviewer' then
-    insert into public.interviewers (user_id, status, source, reviewed_by, reviewed_at)
-    values (p_user_id, 'approved', 'admin_manual', auth.uid(), now())
+    insert into public.interviewers (user_id, status, source, reviewed_by, reviewed_at, review_reason)
+    values (p_user_id, 'approved', 'admin_manual', auth.uid(), now(), nullif(trim(p_reason), ''))
     on conflict (user_id) do update
       set status = 'approved', reviewed_by = auth.uid(), reviewed_at = now(),
+          review_reason = excluded.review_reason,
           notification_status = 'none', notified_at = null;
   else
     update public.interviewers
     set status = 'revoked', reviewed_by = auth.uid(), reviewed_at = now(),
+        review_reason = nullif(trim(p_reason), ''),
         notification_status = 'none', notified_at = null
     where user_id = p_user_id and status = 'approved';
   end if;
@@ -240,7 +242,7 @@ begin
 
   -- Only one of two simultaneous requests can match a pending row
   update public.interviewers
-  set status = 'denied', denial_reason = nullif(trim(p_reason), ''),
+  set status = 'denied', review_reason = nullif(trim(p_reason), ''),
       reviewed_by = auth.uid(), reviewed_at = now()
   where user_id = p_user_id and status = 'pending';
 
@@ -326,7 +328,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 | :--- | :--- |
 | Approved | Welcome, a link to `/grade`, and a note to reload MockSignal if it is already open |
 | Denied | A polite note, the reason if there is one, and an invitation to reply with questions |
-| Revoked | Access has ended, their past scorecards are kept, and an invitation to reply. The admin's internal reason is not included. |
+| Revoked | Access has ended, their past scorecards are kept, and an invitation to reply. The admin's reason is not included. |
 
 ### 5.6 Admin "Mission Control" Page
 
@@ -343,7 +345,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 | `approved` | **Demote** | `revoked`, role `candidate`. Asks for confirmation. |
 | `denied` / `revoked` | **Reinstate** | `approved`, role `interviewer`, with the audit reason `manual_approval` |
 
-* **Denied, then approved:** A denied applicant replies to the email and the conversation continues with support. If it becomes a yes, the admin uses **Reinstate**. The original `source` and `denial_reason` are kept. Applicants cannot reapply in-app.
+* **Denied, then approved:** A denied applicant replies to the email and the conversation continues with support. If it becomes a yes, the admin uses **Reinstate**. The original `source` is kept, and `review_reason` becomes the new reason. Applicants cannot reapply in-app.
 * **Admins** are listed without actions, because `set_user_role` refuses to change an admin.
 
 ### 5.7 Candidate Intake (Banner & Modal)
@@ -374,6 +376,7 @@ The answers are for information only and visible only to the applicant and admin
 ### 5.8 Privacy
 
 * Only the applicant and admins can read an application. The modal says so.
+* `review_reason` holds the reason for the latest decision, whatever it was. The person can read their own record, so admins should not write private notes there. Role changes also keep their reason in `role_change_audit`, which only admins can read.
 * The record is deleted with the user's account. `role_change_audit` is kept, and holds only user IDs, roles, and the admin's reason.
 * `yarn db:snapshot` copies applications into the local `supabase/seed.sql`, which must never be committed.
 
@@ -387,7 +390,7 @@ Every scorecard uses one Stripe link, whoever ran the interview. Tips support Mo
 * **All or nothing:** Approving an unverified user (`42501`) changes neither table.
 * **Deny:** Leaves the role alone, and cannot be used on an active interviewer.
 * **Repeated clicks:** A second approve or deny returns `changed: false` and sends no email.
-* **Reinstate:** Keeps `source` and `denial_reason`, and records `manual_approval` in the audit log. Approving a pending application records `application_approved`.
+* **Reinstate:** Keeps `source`, and records `manual_approval` in both `review_reason` and the audit log. Approving a pending application records `application_approved`.
 * **No application:** Approving or denying someone who never applied returns `404` and changes nothing.
 * **Tracks:** Duplicates are stored once.
 * **Privilege escalation:** Applicants cannot write to the table directly, set review fields, see other applications, or call the admin functions.

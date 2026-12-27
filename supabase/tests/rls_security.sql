@@ -798,3 +798,106 @@ BEGIN
 
   RAISE NOTICE 'SUCCESS: All role change and history assertions passed!';
 END $$;
+
+-- ==============================================================================
+-- Interviewer Records (public.interviewers, #157)
+-- ==============================================================================
+DO $$
+DECLARE
+  v_admin_id     uuid := gen_random_uuid();
+  v_applicant_id uuid := gen_random_uuid();
+  v_other_id     uuid := gen_random_uuid();
+  v_case         record;
+  v_count        int;
+  v_errcode      text;
+  v_sql          text;
+BEGIN
+  BEGIN
+    INSERT INTO auth.users (id, email, email_confirmed_at) VALUES
+      (v_admin_id, 'intake-admin@example.com', now()),
+      (v_applicant_id, 'intake-applicant@example.com', now()),
+      (v_other_id, 'intake-other@example.com', now());
+    UPDATE public.profiles SET role = 'admin' WHERE id = v_admin_id;
+    UPDATE public.profiles SET role = 'interviewer' WHERE id = v_other_id;
+    INSERT INTO public.interviewers (user_id, status, source, reviewed_by, updated_at) VALUES
+      (v_applicant_id, 'pending', 'in_app_banner', NULL, now() - interval '1 day'),
+      (v_other_id, 'approved', 'admin_manual', v_admin_id, now() - interval '1 day');
+
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('role', 'authenticated', true);
+
+    -- Everyone reads only their own record, except admins
+    FOR v_case IN SELECT * FROM (VALUES
+      ('an applicant',   v_applicant_id, 1),
+      ('an interviewer', v_other_id,     1),
+      ('an admin',       v_admin_id,     2)
+    ) AS t(description, caller, expected) LOOP
+      PERFORM set_config('request.jwt.claim.sub', v_case.caller::text, true);
+      SELECT count(*) INTO v_count FROM public.interviewers WHERE user_id IN (v_applicant_id, v_other_id);
+      IF v_count <> v_case.expected THEN
+        RAISE EXCEPTION 'INTERVIEWER RECORD BREACH: % sees % record(s), expected %', v_case.description, v_count, v_case.expected;
+      END IF;
+    END LOOP;
+
+    -- Nobody writes to the table directly, not even an admin
+    FOR v_case IN SELECT * FROM (VALUES
+      ('an applicant', v_applicant_id),
+      ('an admin',     v_admin_id)
+    ) AS t(description, caller) LOOP
+      PERFORM set_config('request.jwt.claim.sub', v_case.caller::text, true);
+      FOREACH v_sql IN ARRAY ARRAY[
+        'INSERT INTO public.interviewers (user_id, source) VALUES (auth.uid(), ''in_app_banner'')',
+        'UPDATE public.interviewers SET status = ''approved''',
+        'DELETE FROM public.interviewers',
+        'TRUNCATE public.interviewers'
+      ] LOOP
+        v_errcode := NULL;
+        BEGIN
+          EXECUTE v_sql;
+        EXCEPTION WHEN insufficient_privilege THEN v_errcode := SQLSTATE;
+        END;
+        IF v_errcode IS NULL THEN
+          RAISE EXCEPTION 'INTERVIEWER RECORD BREACH: % can run: %', v_case.description, v_sql;
+        END IF;
+      END LOOP;
+    END LOOP;
+
+    -- Signed-out visitors cannot read it
+    PERFORM set_config('role', 'anon', true);
+    v_errcode := NULL;
+    BEGIN
+      PERFORM 1 FROM public.interviewers;
+    EXCEPTION WHEN insufficient_privilege THEN v_errcode := SQLSTATE;
+    END;
+    IF v_errcode IS NULL THEN
+      RAISE EXCEPTION 'INTERVIEWER RECORD BREACH: anon can read interviewer records';
+    END IF;
+
+    PERFORM set_config('role', 'none', true);
+
+    -- Each change refreshes updated_at
+    UPDATE public.interviewers SET tracks = '{dsa}' WHERE user_id = v_applicant_id;
+    IF (SELECT updated_at FROM public.interviewers WHERE user_id = v_applicant_id) <> now() THEN
+      RAISE EXCEPTION 'INTERVIEWER RECORD FAILED: updated_at was not refreshed';
+    END IF;
+
+    -- Deleting a reviewer keeps the record; deleting the user removes it
+    DELETE FROM auth.users WHERE id = v_admin_id;
+    IF NOT EXISTS (SELECT 1 FROM public.interviewers WHERE user_id = v_other_id AND reviewed_by IS NULL) THEN
+      RAISE EXCEPTION 'INTERVIEWER RECORD FAILED: Deleting a reviewer changed more than reviewed_by';
+    END IF;
+    DELETE FROM auth.users WHERE id = v_other_id;
+    IF EXISTS (SELECT 1 FROM public.interviewers WHERE user_id = v_other_id) THEN
+      RAISE EXCEPTION 'INTERVIEWER RECORD FAILED: The record outlived the account';
+    END IF;
+
+    RAISE EXCEPTION '__INTERVIEWER_RECORD_TEST_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__INTERVIEWER_RECORD_TEST_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All interviewer record assertions passed!';
+END $$;

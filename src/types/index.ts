@@ -11,6 +11,35 @@ export interface Profile {
   email_confirmed_at: string | null;
 }
 
+export type InterviewerStatus = 'pending' | 'approved' | 'denied' | 'revoked';
+
+export type InterviewerSource = 'in_app_banner' | 'admin_manual';
+
+export type InterviewerSeniority = 'junior' | 'mid' | 'senior' | 'staff_principal' | 'engineering_manager';
+
+export type InterviewingExperience = 'none' | 'informal' | 'light' | 'regular' | 'extensive';
+
+export interface Interviewer {
+  id: string;
+  user_id: string;
+  status: InterviewerStatus;
+  source: InterviewerSource;
+  /** Null when an admin added them directly. */
+  seniority: InterviewerSeniority | null;
+  /** Null when an admin added them directly. */
+  experience: InterviewingExperience | null;
+  /** Interview type slugs. */
+  tracks: string[];
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  /** Reason for the latest decision */
+  review_reason: string | null;
+  notification_status: 'none' | 'sent' | 'failed';
+  notified_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Candidate {
   id: string;
   email: string;
