@@ -1,5 +1,11 @@
 import type { HistoryEvaluation } from '../../../src/lib/candidateStats';
-import type { Interviewer, RubricCriterion, UserList } from '../../../src/types';
+import type {
+  Interviewer,
+  InterviewerSeniority,
+  InterviewingExperience,
+  RubricCriterion,
+  UserList,
+} from '../../../src/types';
 import { normalizeQuestionTitle } from '../../../src/lib/questionTitle';
 import type { getSupabaseConfig } from './env';
 import { fetchSupabaseJson } from './supabase';
@@ -112,7 +118,7 @@ export interface InterviewTypeRow {
 
 /**
  * Fetches active interview types supported by MockSignal, ordered by display_order.
- * Currently used by the Grade Interview and Question Bank tabs (admin/interviewer only).
+ * Used by the grading and question bank pages, and by the form to become an interviewer.
  */
 export function getInterviewTypes(
   config: SupabaseConfig,
@@ -406,6 +412,48 @@ export function setUserRole(
     token: params.token,
     body: { p_user_id: input.user_id, p_role: input.role, p_reason: input.reason },
   });
+}
+
+export interface ApplyAsInterviewerInput {
+  seniority: InterviewerSeniority;
+  experience: InterviewingExperience;
+  /** Interview type slugs. */
+  tracks: string[];
+}
+
+/**
+ * Calls the `public.apply_as_interviewer` Postgres RPC using the caller's JWT, and returns no data.
+ * It checks that the caller is a verified candidate, and sets the status and source itself.
+ */
+export function applyAsInterviewer(
+  config: SupabaseConfig,
+  params: { token: string; input: ApplyAsInterviewerInput }
+) {
+  const { input } = params;
+  return fetchSupabaseJson<null>(config, '/rest/v1/rpc/apply_as_interviewer', {
+    method: 'POST',
+    token: params.token,
+    body: {
+      p_seniority: input.seniority,
+      p_experience: input.experience,
+      p_tracks: input.tracks,
+    },
+  });
+}
+
+/**
+ * Fetches the status of one user's interviewer record. Admins can read every record, so this filters by user.
+ */
+export function getInterviewerStatus(
+  config: SupabaseConfig,
+  params: { token: string; userId: string }
+) {
+  const qs = new URLSearchParams({ select: 'status', user_id: `eq.${params.userId}` });
+  return fetchSupabaseJson<Pick<Interviewer, 'status'>[]>(
+    config,
+    `/rest/v1/interviewers?${qs.toString()}`,
+    { token: params.token }
+  );
 }
 
 export interface ReviewApplicationInput {

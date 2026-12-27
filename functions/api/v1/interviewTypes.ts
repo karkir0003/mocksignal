@@ -9,12 +9,12 @@ export const interviewTypesRoutes = new Hono<WorkerHonoEnv>();
 
 interviewTypesRoutes.use('*', requireAuth);
 
+/**
+ * GET /api/v1/interview-types
+ * Lists active interview types. Any signed-in user can call this, because candidates pick from them when applying.
+ */
 interviewTypesRoutes.get('/', async (c) => {
-  const { token, capabilities } = c.get('auth');
-
-  if (!capabilities.canGrade) {
-    return c.json({ error: 'Forbidden' }, 403);
-  }
+  const { token } = c.get('auth');
 
   const config = getSupabaseConfig(c.env);
   if (!config) {

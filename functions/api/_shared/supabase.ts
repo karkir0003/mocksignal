@@ -84,7 +84,8 @@ export async function fetchSupabaseJson<T>(
     };
   }
 
-  const data = (await res.json()) as T;
+  // Functions that return nothing answer 204 with an empty body
+  const data = res.status === 204 ? null : ((await res.json()) as T);
   return {
     ok: true,
     status: res.status,

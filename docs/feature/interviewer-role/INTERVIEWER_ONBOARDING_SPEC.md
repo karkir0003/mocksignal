@@ -311,7 +311,8 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 | Endpoint | Who | What it does | Errors |
 | :--- | :--- | :--- | :--- |
 | `POST /interviewers` | Candidate | Submit an application (`201`) | `400` invalid, `403` not a verified candidate, `409` already applied |
-| `GET /interviewers/me` | Signed in | Own record, or `null` if there is none. Works for any role | |
+| `GET /interviewers/me` | Signed in | Own `status` only, or `null` if there is no record. Works for any role | |
+| `GET /interview-types` *(exists)* | Signed in | Active interview types. Open to candidates, so the form can list them | |
 | `GET /users?filter=&search=&limit=&offset=` | Admin | User list with `has_more`, plus the pending count | `400`, `403` |
 | `PATCH /interviewers/:userId` | Admin | Approve or deny: `{ decision, reason }` | `400`, `403`, `404` no application, `409` nothing to deny |
 | `PATCH /users/:id/role` *(exists)* | Admin | Make Interviewer or Demote. `reason` becomes required | `400` without a reason, otherwise unchanged |
