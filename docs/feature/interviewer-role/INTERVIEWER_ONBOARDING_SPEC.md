@@ -207,7 +207,7 @@ $$;
   end if;
 ```
 
-**`approve_interviewer`** records a decision on an application. Approving delegates to `set_user_role`, with a default audit reason when none is given. Denying never touches the role. Someone who never applied gets a `404`; adding them directly is what `set_user_role` is for.
+**`approve_interviewer`** records a decision on an application. Approving delegates to `set_user_role`, with a default reason when none is given. Denying requires a reason and never touches the role. Someone who never applied gets a `404`; adding them directly is what `set_user_role` is for.
 
 ```sql
 create function public.approve_interviewer(
@@ -228,6 +228,11 @@ begin
     raise exception 'Invalid decision: must be approved or denied' using errcode = '22023';
   end if;
 
+  -- The applicant sees this reason. Approvals without one get a default below.
+  if p_decision = 'denied' and nullif(trim(p_reason), '') is null then
+    raise exception 'A reason is required to deny an application' using errcode = '22023';
+  end if;
+
   select status into v_status from public.interviewers where user_id = p_user_id;
   if not found then
     raise exception 'No application found' using errcode = 'PT404';
@@ -242,7 +247,7 @@ begin
 
   -- Only one of two simultaneous requests can match a pending row
   update public.interviewers
-  set status = 'denied', review_reason = nullif(trim(p_reason), ''),
+  set status = 'denied', review_reason = trim(p_reason),
       reviewed_by = auth.uid(), reviewed_at = now()
   where user_id = p_user_id and status = 'pending';
 
@@ -312,7 +317,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 | `POST /interviewers` | Candidate | Submit an application (`201`) | `400` invalid, `403` not a verified candidate, `409` already applied |
 | `GET /interviewers/me` | Signed in | Own record, or `null` if there is none. Works for any role | |
 | `GET /users?filter=&search=&limit=&offset=` | Admin | User list with `has_more`, plus the pending count | `400`, `403` |
-| `PATCH /interviewers/:userId` | Admin | Approve or deny: `{ decision, reason? }` | `400`, `403`, `404` no application, `409` nothing to deny |
+| `PATCH /interviewers/:userId` | Admin | Approve or deny: `{ decision, reason? }`. Denying requires a reason | `400`, `403`, `404` no application, `409` nothing to deny |
 | `PATCH /users/:id/role` *(exists)* | Admin | Make Interviewer or Demote | Unchanged |
 | `POST /interviewers/:userId/notification` | Admin | Resend the latest decision email, only if it failed | `403`, `404`, `409` no failed email, `502` |
 
@@ -327,7 +332,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 | Email | Content |
 | :--- | :--- |
 | Approved | Welcome, a link to `/grade`, and a note to reload MockSignal if it is already open |
-| Denied | A polite note, the reason if there is one, and an invitation to reply with questions |
+| Denied | A polite note, the reason, and an invitation to reply with questions |
 | Revoked | Access has ended, their past scorecards are kept, and an invitation to reply. The admin's reason is not included. |
 
 ### 5.6 Admin "Mission Control" Page
@@ -341,7 +346,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 | :--- | :--- | :--- |
 | *(no record, `candidate`)* | **Make Interviewer** | `approved` with `source = 'admin_manual'`, role `interviewer` |
 | `pending` | **Approve** | `approved`, role `interviewer`, with the audit reason `application_approved` |
-| `pending` | **Deny** | `denied`, role unchanged. The reason is optional, and the form says the applicant will see it. |
+| `pending` | **Deny** | `denied`, role unchanged. A reason is required, and the form says the applicant will see it. |
 | `approved` | **Demote** | `revoked`, role `candidate`. Asks for confirmation. |
 | `denied` / `revoked` | **Reinstate** | `approved`, role `interviewer`, with the audit reason `manual_approval` |
 
@@ -388,7 +393,7 @@ Every scorecard uses one Stripe link, whoever ran the interview. Tips support Mo
 
 * **Sync:** Approve, demote, and reinstate each update the role and the record, through both `PATCH` endpoints. The data quality check returns no rows after each one.
 * **All or nothing:** Approving an unverified user (`42501`) changes neither table.
-* **Deny:** Leaves the role alone, and cannot be used on an active interviewer.
+* **Deny:** Requires a reason, leaves the role alone, and cannot be used on an active interviewer.
 * **Repeated clicks:** A second approve or deny returns `changed: false` and sends no email.
 * **Reinstate:** Keeps `source`, and records `manual_approval` in both `review_reason` and the audit log. Approving a pending application records `application_approved`.
 * **No application:** Approving or denying someone who never applied returns `404` and changes nothing.

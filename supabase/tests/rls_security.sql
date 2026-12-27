@@ -973,3 +973,137 @@ BEGIN
 
   RAISE NOTICE 'SUCCESS: All interviewer record sync assertions passed!';
 END $$;
+
+-- ==============================================================================
+-- Applying And Reviewing Interviewer Applications (apply_as_interviewer, approve_interviewer, #159)
+-- ==============================================================================
+DO $$
+DECLARE
+  v_admin_id     uuid := gen_random_uuid();
+  v_applicant_id uuid := gen_random_uuid();
+  v_active_id    uuid := gen_random_uuid();
+  v_unverified   uuid := gen_random_uuid();
+  v_no_record    uuid := gen_random_uuid();
+  v_case         record;
+  v_result       jsonb;
+  v_actual       text;
+  v_errcode      text;
+BEGIN
+  BEGIN
+    INSERT INTO auth.users (id, email, email_confirmed_at) VALUES
+      (v_admin_id, 'apply-admin@example.com', now()),
+      (v_applicant_id, 'apply-applicant@example.com', now()),
+      (v_active_id, 'apply-active@example.com', now()),
+      (v_unverified, 'apply-unverified@example.com', NULL),
+      (v_no_record, 'apply-none@example.com', now());
+    UPDATE public.profiles SET role = 'admin' WHERE id = v_admin_id;
+    UPDATE public.profiles SET role = 'interviewer' WHERE id = v_active_id;
+    INSERT INTO public.interviewers (user_id, status, source) VALUES (v_active_id, 'approved', 'admin_manual');
+
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config('role', 'authenticated', true);
+
+    -- Every refused application
+    FOR v_case IN SELECT * FROM (VALUES
+      ('the email is not verified', v_unverified,   'mid', 'none', ARRAY['dsa'],         '42501'),
+      ('an interviewer applies',    v_active_id,    'mid', 'none', ARRAY['dsa'],         '42501'),
+      ('an admin applies',          v_admin_id,     'mid', 'none', ARRAY['dsa'],         '42501'),
+      ('seniority is missing',      v_applicant_id, NULL,  'none', ARRAY['dsa'],         '22023'),
+      ('experience is missing',     v_applicant_id, 'mid', NULL,   ARRAY['dsa'],         '22023'),
+      ('tracks are missing',        v_applicant_id, 'mid', 'none', NULL,                 '22023'),
+      ('no track is chosen',        v_applicant_id, 'mid', 'none', ARRAY[]::text[],      '22023'),
+      ('a track does not exist',    v_applicant_id, 'mid', 'none', ARRAY['dsa', 'nope'], '22023')
+    ) AS t(description, caller, seniority, experience, tracks, expected) LOOP
+      PERFORM set_config('request.jwt.claim.sub', v_case.caller::text, true);
+      v_errcode := NULL;
+      BEGIN
+        PERFORM public.apply_as_interviewer(
+          v_case.seniority::public.interviewer_seniority, v_case.experience::public.interviewing_experience, v_case.tracks);
+      EXCEPTION WHEN OTHERS THEN v_errcode := SQLSTATE;
+      END;
+      IF v_errcode IS DISTINCT FROM v_case.expected THEN
+        RAISE EXCEPTION 'APPLICATION BREACH: when %, expected % but got %', v_case.description, v_case.expected, COALESCE(v_errcode, 'success');
+      END IF;
+    END LOOP;
+
+    -- Apply with a repeated track, then try to apply again
+    PERFORM set_config('request.jwt.claim.sub', v_applicant_id::text, true);
+    PERFORM public.apply_as_interviewer('senior', 'regular', ARRAY['lld', 'dsa', 'lld']);
+    SELECT concat_ws('|', status, source, seniority, experience, cardinality(tracks), tracks @> '{dsa,lld}', reviewed_at IS NULL) INTO v_actual
+    FROM public.interviewers WHERE user_id = v_applicant_id;
+    IF v_actual IS DISTINCT FROM 'pending|in_app_banner|senior|regular|2|t|t' THEN
+      RAISE EXCEPTION 'APPLICATION FAILED: Saved %', v_actual;
+    END IF;
+    v_errcode := NULL;
+    BEGIN
+      PERFORM public.apply_as_interviewer('junior', 'none', ARRAY['dsa']);
+    EXCEPTION WHEN OTHERS THEN v_errcode := SQLSTATE;
+    END;
+    IF v_errcode IS DISTINCT FROM 'PT409' THEN
+      RAISE EXCEPTION 'APPLICATION FAILED: Applying twice returned %', COALESCE(v_errcode, 'success');
+    END IF;
+
+    -- Every refused decision
+    FOR v_case IN SELECT * FROM (VALUES
+      ('an applicant approves themselves', v_applicant_id, v_applicant_id, 'approved', 'x',  '42501'),
+      ('an interviewer approves',          v_active_id,    v_applicant_id, 'approved', 'x',  '42501'),
+      ('the decision is pending',          v_admin_id,     v_applicant_id, 'pending',  'x',  '22023'),
+      ('the decision is revoked',          v_admin_id,     v_applicant_id, 'revoked',  'x',  '22023'),
+      ('the decision is missing',          v_admin_id,     v_applicant_id, NULL,       'x',  '22023'),
+      ('denying without a reason',         v_admin_id,     v_applicant_id, 'denied',   NULL, '22023'),
+      ('denying with a blank reason',      v_admin_id,     v_applicant_id, 'denied',   ' ',  '22023'),
+      ('approving without an application', v_admin_id,     v_no_record,    'approved', 'x',  'PT404'),
+      ('denying without an application',   v_admin_id,     v_no_record,    'denied',   'x',  'PT404'),
+      ('denying an active interviewer',    v_admin_id,     v_active_id,    'denied',   'x',  'PT409')
+    ) AS t(description, caller, target, decision, reason, expected) LOOP
+      PERFORM set_config('request.jwt.claim.sub', v_case.caller::text, true);
+      v_errcode := NULL;
+      BEGIN
+        PERFORM public.approve_interviewer(v_case.target, v_case.decision::public.interviewer_status, v_case.reason);
+      EXCEPTION WHEN OTHERS THEN v_errcode := SQLSTATE;
+      END;
+      IF v_errcode IS DISTINCT FROM v_case.expected THEN
+        RAISE EXCEPTION 'REVIEW BREACH: when %, expected % but got %', v_case.description, v_case.expected, COALESCE(v_errcode, 'success');
+      END IF;
+    END LOOP;
+
+    -- Decisions, with repeats that change nothing. The last case starts over from a new application.
+    PERFORM set_config('request.jwt.claim.sub', v_admin_id::text, true);
+    FOR v_case IN SELECT * FROM (VALUES
+      (1, 'denying',             'denied',   ' Not yet ', true,  'candidate|denied|Not yet'),
+      (2, 'denying again',       'denied',   'Other',     false, 'candidate|denied|Not yet'),
+      (3, 'reinstating',         'approved', NULL,        true,  'interviewer|approved|manual_approval'),
+      (4, 'approving again',     'approved', 'Other',     false, 'interviewer|approved|manual_approval'),
+      (5, 'approving a pending', 'approved', ' ',         true,  'interviewer|approved|application_approved')
+    ) AS t(step, description, decision, reason, changed, expected) ORDER BY step LOOP
+      IF v_case.step = 5 THEN
+        PERFORM set_config('role', 'none', true);
+        UPDATE public.profiles SET role = 'candidate' WHERE id = v_applicant_id;
+        UPDATE public.interviewers SET status = 'pending' WHERE user_id = v_applicant_id;
+        PERFORM set_config('role', 'authenticated', true);
+      END IF;
+      v_result := public.approve_interviewer(v_applicant_id, v_case.decision::public.interviewer_status, v_case.reason);
+      SELECT concat_ws('|', p.role, i.status, i.review_reason) INTO v_actual
+      FROM public.profiles p JOIN public.interviewers i ON i.user_id = p.id
+      WHERE p.id = v_applicant_id AND i.reviewed_by = v_admin_id;
+      IF (v_result ->> 'changed')::boolean IS DISTINCT FROM v_case.changed OR v_actual IS DISTINCT FROM v_case.expected THEN
+        RAISE EXCEPTION 'REVIEW FAILED: after %, got % and %', v_case.description, v_result, v_actual;
+      END IF;
+    END LOOP;
+
+    -- Signed-out visitors can call neither function
+    IF has_function_privilege('anon', 'public.apply_as_interviewer(public.interviewer_seniority, public.interviewing_experience, text[])', 'EXECUTE')
+      OR has_function_privilege('anon', 'public.approve_interviewer(uuid, public.interviewer_status, text)', 'EXECUTE') THEN
+      RAISE EXCEPTION 'APPLICATION BREACH: anon can call an application function';
+    END IF;
+
+    RAISE EXCEPTION '__APPLICATION_TEST_ROLLBACK__';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM <> '__APPLICATION_TEST_ROLLBACK__' THEN
+        RAISE;
+      END IF;
+  END;
+
+  RAISE NOTICE 'SUCCESS: All application and review assertions passed!';
+END $$;
