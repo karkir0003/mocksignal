@@ -17,7 +17,7 @@ export interface SessionView {
 export const SESSION_VIEWS: Record<SessionViewId, SessionView> = {
   given: {
     id: 'given',
-    path: '/history',
+    path: '/history?view=given',
     label: 'Feedback I gave',
     adminLabel: 'All sessions',
     pageTitle: 'Conducted Sessions — MockSignal',
@@ -41,9 +41,8 @@ export const SESSION_VIEWS: Record<SessionViewId, SessionView> = {
   },
 };
 
-/** Picks the view from `?view=`. Candidates always get `received`. */
+/** Picks the view named in `?view=`. Graders start on `given`; candidates always get `received`. */
 export function getSessionView(canGrade: boolean, viewParam: string | null): SessionView {
-  return canGrade && viewParam !== SESSION_VIEWS.received.id
-    ? SESSION_VIEWS.given
-    : SESSION_VIEWS.received;
+  if (!canGrade) return SESSION_VIEWS.received;
+  return Object.values(SESSION_VIEWS).find(({ id }) => id === viewParam) ?? SESSION_VIEWS.given;
 }

@@ -60,11 +60,14 @@ afterEach(() => {
 
 describe('My Sessions views', () => {
   it.each([
-    ['interviewer', 'Feedback I gave'],
-    ['admin', 'All sessions'],
-  ] as const)('opens on the sessions a %s can grade, under "%s"', async (role, label) => {
+    ['interviewer', 'Feedback I gave', '/history?view=given'],
+    ['interviewer', 'Feedback I gave', '/history'],
+    ['interviewer', 'Feedback I gave', '/history?view=unknown'],
+    ['admin', 'All sessions', '/history?view=given'],
+    ['admin', 'All sessions', '/history'],
+  ] as const)('shows a %s "%s" at %s', async (role, label, entry) => {
     mockAuth(role);
-    renderAt('/history');
+    renderAt(entry);
 
     expect(await screen.findByText('Splitwise')).toBeDefined();
     expect(screen.queryByText('Parking Lot')).toBeNull();
@@ -101,7 +104,17 @@ describe('My Sessions views', () => {
     fireEvent.click(tab('Feedback I gave'));
     expect(screen.queryByText('Parking Lot')).toBeNull();
     expect(await screen.findByText('Splitwise')).toBeDefined();
-    expect(screen.getByTestId('url').textContent).toBe('/history');
+    expect(screen.getByTestId('url').textContent).toBe('/history?view=given');
+  });
+
+  it('keeps the view in the URL when filtering by candidate', async () => {
+    mockAuth('interviewer');
+    renderAt('/history?view=given');
+    fireEvent.click(await screen.findByText('Alex Rivera'));
+    expect(screen.getByTestId('url').textContent).toBe('/history?view=given&candidate=cand-given');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.getByTestId('url').textContent).toBe('/history?view=given');
   });
 
   it('keeps the tabs when an interviewer has received nothing yet', async () => {

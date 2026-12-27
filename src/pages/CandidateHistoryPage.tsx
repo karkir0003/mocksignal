@@ -55,7 +55,7 @@ export function CandidateHistoryPage() {
 
 function SessionsView({ view }: { view: SessionView }) {
   const { user } = useAuth();
-  const isGivenView = view.id === 'given';
+  const isGivenView = view.id === SESSION_VIEWS.given.id;
   const [searchParams, setSearchParams] = useSearchParams();
   const [evaluations, setEvaluations] = useState<HistoryEvaluation[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -207,16 +207,16 @@ function SessionsView({ view }: { view: SessionView }) {
     source: 'table_candidate' | 'filter_dropdown'
   ) => {
     if (!candidateId) {
-      setSearchParams({});
+      setSearchParams({ view: view.id });
       trackEvent('candidate_history_cleared');
       return;
     }
-    setSearchParams({ candidate: candidateId });
+    setSearchParams({ view: view.id, candidate: candidateId });
     trackEvent('candidate_history_selected', { source });
   };
 
   const handleClearCandidateFilter = () => {
-    setSearchParams({});
+    setSearchParams({ view: view.id });
     trackEvent('candidate_history_cleared');
   };
 
