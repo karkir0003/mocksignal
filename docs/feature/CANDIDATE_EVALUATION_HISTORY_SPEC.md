@@ -27,7 +27,7 @@ Replace the static session card list with a **searchable sessions table**:
 - **Staff (`canGrade === true`)**:
   - **Unfiltered (`/history`)**: Shows a candidate filter `<select>` + search input + the full conducted-interviews table. **Hides** summary cards and axis breakdown so mixed cross-candidate stats are never shown.
   - **Filtered to a candidate (`/history?candidate=<candidateId>`, via dropdown or clicking a candidate in the table)**: Reveals that candidate's summary cards (`Total Sessions`, `Overall Average Score`, `Top Evaluated Skill`) and `Longitudinal Performance by Rubric Axis` directly above their filtered table rows, with a `Clear candidate filter` action.
-  - **Feedback I received (`/history?view=received`)**: The same view candidates get, for graders who have been interviewed too. Tabs switch between it and `/history?view=submitted` (`Feedback I submitted`, or `All sessions` for admins), which is also what `/history` opens.
+  - **Feedback I received (`/history?view=received`)**: The same view candidates get, for graders who have been interviewed too. Tabs switch between it and `/history?view=submitted` (`Feedback I submitted`, or `All sessions` for admins), which is where `/history` sends graders.
 
 ---
 

@@ -77,6 +77,7 @@ describe('My Sessions views', () => {
     expect(screen.queryByText('Parking Lot')).toBeNull();
     expect(tab(label).getAttribute('aria-current')).toBe('page');
     expect(tab('Feedback I received').getAttribute('aria-current')).toBeNull();
+    expect(screen.getByTestId('url').textContent).toBe('/history?view=submitted');
   });
 
   it.each(['interviewer', 'admin'] as const)(
@@ -109,6 +110,15 @@ describe('My Sessions views', () => {
     expect(screen.queryByText('Parking Lot')).toBeNull();
     expect(await screen.findByText('Splitwise')).toBeDefined();
     expect(screen.getByTestId('url').textContent).toBe('/history?view=submitted');
+  });
+
+  it('adds the view to older links without losing the candidate', async () => {
+    mockAuth('interviewer');
+    renderAt('/history?candidate=cand-submitted');
+    expect(await screen.findByText('Overall Average Score')).toBeDefined();
+    expect(screen.getByTestId('url').textContent).toBe(
+      '/history?candidate=cand-submitted&view=submitted'
+    );
   });
 
   it('keeps the view in the URL when filtering by candidate', async () => {
@@ -167,6 +177,7 @@ describe('My Sessions views', () => {
       expect(await screen.findByText('Parking Lot')).toBeDefined();
       await waitFor(() => expect(requestedUrls()).toEqual(['/api/v1/history']));
       expect(screen.queryByRole('navigation', { name: 'Feedback views' })).toBeNull();
+      expect(screen.getByTestId('url').textContent).toBe(entry);
     }
   );
 });

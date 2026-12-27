@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { trackEvent } from '../lib/analytics';
@@ -22,6 +22,13 @@ export function CandidateHistoryPage() {
   const { canGrade, isAdmin } = useAuth();
   const [searchParams] = useSearchParams();
   const activeView = getSessionView(canGrade, searchParams.get('view'));
+
+  // Graders have two views, so keep the one on screen in the URL
+  if (canGrade && searchParams.get('view') !== activeView.type) {
+    const params = new URLSearchParams(searchParams);
+    params.set('view', activeView.type);
+    return <Navigate to={{ search: params.toString() }} replace />;
+  }
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
