@@ -1,7 +1,7 @@
-export type SessionViewId = 'given' | 'received';
+export type SessionViewType = 'given' | 'received';
 
 export interface SessionView {
-  id: SessionViewId;
+  type: SessionViewType;
   path: string;
   label: string;
   /** Admins see every session here, not only the ones they graded. */
@@ -14,9 +14,9 @@ export interface SessionView {
 }
 
 /** The two lists on My Sessions. Graders can open both; candidates only see `received`. */
-export const SESSION_VIEWS: Record<SessionViewId, SessionView> = {
+export const SESSION_VIEWS: Record<SessionViewType, SessionView> = {
   given: {
-    id: 'given',
+    type: 'given',
     path: '/history?view=given',
     label: 'Feedback I gave',
     adminLabel: 'All sessions',
@@ -29,7 +29,7 @@ export const SESSION_VIEWS: Record<SessionViewId, SessionView> = {
       'Once an evaluation is published from the grading dashboard, sessions will appear here.',
   },
   received: {
-    id: 'received',
+    type: 'received',
     path: '/history?view=received',
     label: 'Feedback I received',
     pageTitle: 'My Mock Interviews — MockSignal',
@@ -44,5 +44,5 @@ export const SESSION_VIEWS: Record<SessionViewId, SessionView> = {
 /** Picks the view named in `?view=`. Graders start on `given`; candidates always get `received`. */
 export function getSessionView(canGrade: boolean, viewParam: string | null): SessionView {
   if (!canGrade) return SESSION_VIEWS.received;
-  return Object.values(SESSION_VIEWS).find(({ id }) => id === viewParam) ?? SESSION_VIEWS.given;
+  return Object.values(SESSION_VIEWS).find(({ type }) => type === viewParam) ?? SESSION_VIEWS.given;
 }

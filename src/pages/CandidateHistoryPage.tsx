@@ -30,13 +30,13 @@ export function CandidateHistoryPage() {
           aria-label="Feedback views"
           className="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 shadow-2xs"
         >
-          {Object.values(SESSION_VIEWS).map(({ id, path, label, adminLabel }) => (
+          {Object.values(SESSION_VIEWS).map(({ type, path, label, adminLabel }) => (
             <Link
-              key={id}
+              key={type}
               to={path}
-              aria-current={id === activeView.id ? 'page' : undefined}
+              aria-current={type === activeView.type ? 'page' : undefined}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                id === activeView.id
+                type === activeView.type
                   ? 'bg-white text-blue-600 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -48,14 +48,14 @@ export function CandidateHistoryPage() {
       )}
 
       {/* The key starts each view fresh, so one list never shows under the other's tab */}
-      <SessionsView key={activeView.id} view={activeView} />
+      <SessionsView key={activeView.type} view={activeView} />
     </div>
   );
 }
 
 function SessionsView({ view }: { view: SessionView }) {
   const { user } = useAuth();
-  const isGivenView = view.id === SESSION_VIEWS.given.id;
+  const isGivenView = view.type === SESSION_VIEWS.given.type;
   const [searchParams, setSearchParams] = useSearchParams();
   const [evaluations, setEvaluations] = useState<HistoryEvaluation[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -207,16 +207,16 @@ function SessionsView({ view }: { view: SessionView }) {
     source: 'table_candidate' | 'filter_dropdown'
   ) => {
     if (!candidateId) {
-      setSearchParams({ view: view.id });
+      setSearchParams({ view: view.type });
       trackEvent('candidate_history_cleared');
       return;
     }
-    setSearchParams({ view: view.id, candidate: candidateId });
+    setSearchParams({ view: view.type, candidate: candidateId });
     trackEvent('candidate_history_selected', { source });
   };
 
   const handleClearCandidateFilter = () => {
-    setSearchParams({ view: view.id });
+    setSearchParams({ view: view.type });
     trackEvent('candidate_history_cleared');
   };
 
