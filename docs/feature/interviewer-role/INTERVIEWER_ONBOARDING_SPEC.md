@@ -15,7 +15,7 @@
 * Data model to store interviewers profile
 * In-app intake banner to sign up as interviewer
 * Moderation control for admins to accept/deny requests to become an interviewer
-* Communicating via the MockSignal support email of `mocksignal@support.karkir0003.com`
+* Communicating via the MockSignal support email
 
 **Out of scope:** 
 * Per-interviewer payouts
@@ -365,8 +365,8 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 
 | Question | Input | Options (stored value) |
 | :--- | :--- | :--- |
-| What is your current seniority level? | Dropdown, required | Junior / Entry-Level (0–2 yrs) (`junior`)<br>Mid-Level (2–5 yrs) (`mid`)<br>Senior (5+ yrs) (`senior`)<br>Staff / Principal (`staff_principal`)<br>Engineering Manager (`engineering_manager`) |
-| How much interviewing experience do you have? | Dropdown, required | None yet (first time interviewing) (`none`)<br>Peer / informal mocks only (`informal`)<br>Light company interviewing (1–5 interviews) (`light`)<br>Regular company interviewing (6–20 interviews) (`regular`)<br>Extensive interviewing (20+ interviews) (`extensive`) |
+| What is your current seniority level? | Dropdown, required | Junior / Entry-Level (0–1 yrs) (`junior`)<br>Mid-Level (2–4 yrs) (`mid`)<br>Senior (5+ yrs) (`senior`)<br>Staff / Principal (`staff_principal`)<br>Engineering Manager (`engineering_manager`) |
+| How much interviewing experience do you have? | Dropdown, required | None yet (first time interviewing) (`none`)<br>Peer / informal mocks only (`informal`)<br>Light company interviewing (1–5 interviews) (`light`)<br>Regular company interviewing (6–20 interviews) (`regular`)<br>Extensive interviewing (21+ interviews) (`extensive`) |
 | Which interview types are you interested in running? | Multi-select, required, at least one | Active `interview_types`, by name (stored as slugs in `tracks`) |
 
 The answers are for information only and visible only to the applicant and admins. They do not change what an interviewer can do: once approved, they can grade any track.
