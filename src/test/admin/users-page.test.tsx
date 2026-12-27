@@ -216,6 +216,12 @@ describe('Rows', () => {
     expect(cell.textContent!.toLowerCase()).toBe(`${role}${note ?? ''}`.toLowerCase());
   });
 
+  it('shows the reason for the latest decision', async () => {
+    stubApi([buildUser('candidate', 'denied', {}, { review_reason: 'Needs more experience' })]);
+    renderUsers();
+    expect(await screen.findByText('“Needs more experience”')).toBeDefined();
+  });
+
   it.each<[InterviewerStatus | null, string]>([
     [null, 'Make Interviewer'],
     ['pending', 'Approve'],

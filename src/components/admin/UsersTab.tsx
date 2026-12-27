@@ -17,7 +17,7 @@ import { UserActionModal } from './UserActionModal';
 import { UserRow } from './UserRow';
 
 const SEARCH_DELAY_MS = 300;
-const COLUMNS = ['User', 'Role', 'Background', 'Tracks'];
+const COLUMNS = ['User', 'Role', 'Background', 'Interested in'];
 
 const EMAIL_RESULTS: Record<NonNullable<ChangeResult['notification']>, string> = {
   sent: 'They were emailed.',

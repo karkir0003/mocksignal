@@ -52,6 +52,14 @@ export function UserRow({ user, trackNames, isResending, onAction, onResend }: U
             {roleNote}
           </span>
         )}
+        {roleNote && interviewer?.review_reason && (
+          <span
+            title={interviewer.review_reason}
+            className="mt-0.5 line-clamp-2 max-w-48 whitespace-normal break-words text-[11px] italic text-slate-500"
+          >
+            “{interviewer.review_reason}”
+          </span>
+        )}
       </td>
 
       <td className="py-3.5 px-4 text-slate-700">
