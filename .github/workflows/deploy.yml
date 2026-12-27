@@ -101,3 +101,8 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
+          # Copied to the Worker on each deploy. The GitHub secret must exist, or this step fails.
+          secrets: |
+            VITE_SUPPORT_EMAIL
+        env:
+          VITE_SUPPORT_EMAIL: ${{ secrets.VITE_SUPPORT_EMAIL }}

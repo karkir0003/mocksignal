@@ -6,16 +6,13 @@ import {
   buildStripeTipUrl,
 } from '../../../src/lib/constants';
 import { requireAuth, type WorkerHonoEnv } from '../_shared/auth';
-import { getSupabaseConfig, type WorkerApiEnv } from '../_shared/env';
+import { sendEmail } from '../_shared/email';
+import { getAppOrigin, getSupabaseConfig, type WorkerApiEnv } from '../_shared/env';
 import { fetchSupabaseJson } from '../_shared/supabase';
 import { escapeHtml, isValidUuid, sanitizeEmailHeaderText } from '../_shared/validation';
-import { logError, truncate } from '../_shared/log';
+import { logError } from '../_shared/log';
 
 interface ReportsEnv extends WorkerApiEnv {
-  RESEND_API_KEY?: string;
-  RESEND_FROM_EMAIL?: string;
-  APP_URL?: string;
-  VITE_APP_URL?: string;
   STRIPE_TIP_URL?: string;
   VITE_STRIPE_TIP_URL?: string;
 }
@@ -113,7 +110,7 @@ reportsRoutes.post('/', async (c) => {
     const interviewTypeName = evaluation.interview_type_name?.trim() || 'Mock Interview';
     const questionTitle = evaluation.question_title?.trim() || 'Interview Session';
 
-    const origin = c.env.VITE_APP_URL || c.env.APP_URL || new URL(c.req.url).origin;
+    const origin = getAppOrigin(c.env, c.req.url);
     const cleanUrl = `${origin}/r/${publicToken}`;
     const reportUrl = buildScorecardReportUrl(origin, publicToken, 'view_scorecard_cta');
     const directUrl = buildScorecardReportUrl(origin, publicToken, 'direct_url_link');
@@ -147,29 +144,21 @@ reportsRoutes.post('/', async (c) => {
     const subject = sanitizeEmailHeaderText(
       `Your Mock Interview Feedback: ${interviewTypeName} — ${questionTitle}`
     );
-    const fromAddress = c.env.RESEND_FROM_EMAIL || 'MockSignal <onboarding@resend.dev>';
 
     const emailRes = await wrapTime(
       c,
       'resend_send',
-      fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: fromAddress,
-          to: [candidateEmail],
-          subject,
-          tags: [
-            { name: 'category', value: 'feedback_report' },
-            {
-              name: 'track',
-              value: interviewTypeName.toLowerCase().replace(/[^a-z0-9_-]/g, '_'),
-            },
-          ],
-          html: `
+      sendEmail(c.env, resendApiKey, {
+        to: candidateEmail,
+        subject,
+        tags: [
+          { name: 'category', value: 'feedback_report' },
+          {
+            name: 'track',
+            value: interviewTypeName.toLowerCase().replace(/[^a-z0-9_-]/g, '_'),
+          },
+        ],
+        html: `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #1e293b; background-color: #ffffff;">
             <div style="margin-bottom: 24px;">
               <span style="display: inline-block; background-color: #e0f2fe; color: #0369a1; font-weight: 600; font-size: 12px; padding: 4px 10px; border-radius: 9999px; text-transform: uppercase; letter-spacing: 0.05em;">
@@ -189,7 +178,7 @@ reportsRoutes.post('/', async (c) => {
             </div>
             <div style="background-color: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 14px 18px; margin: 24px 0;">
               <p style="font-size: 13px; color: #78350f; margin: 0; line-height: 1.5;">
-                💸 <strong>Loving MockSignal?</strong> Feel free to leave a <a href="${safeStripeUrl}" style="color: #b45309; font-weight: 700; text-decoration: underline;">tip on Stripe</a> — it directly supports the care put into each evaluation and making MockSignal the go-to mock interview platform for candidates.
+                💸 <strong>Loving MockSignal?</strong> Feel free to leave a <a href="${safeStripeUrl}" style="color: #b45309; font-weight: 700; text-decoration: underline;">tip on Stripe</a> — it directly supports the care and effort put into making MockSignal the go-to mock interview feedback platform.
               </p>
             </div>
             <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 24px 0;">
@@ -203,30 +192,15 @@ reportsRoutes.post('/', async (c) => {
             </p>
           </div>
         `,
-        }),
       }),
       'Resend email API'
     );
 
     if (!emailRes.ok) {
-      // Resend error bodies are `{ statusCode, name, message }`; never log the recipient or HTML.
-      let resendError: { name?: unknown; message?: unknown } | null = null;
-      try {
-        resendError = (await emailRes.json()) as { name?: unknown; message?: unknown };
-      } catch {
-        await emailRes.body?.cancel().catch(() => undefined);
-      }
-      console.error({
-        event: 'resend_error',
-        status: emailRes.status,
-        name: typeof resendError?.name === 'string' ? resendError.name : null,
-        message: typeof resendError?.message === 'string' ? truncate(resendError.message) : null,
-      });
       return c.json({ error: 'Failed to dispatch feedback email' }, 502);
     }
 
-    const emailJson = await emailRes.json();
-    return c.json({ success: true, resend: emailJson });
+    return c.json({ success: true, resend: emailRes.data });
   } catch (err) {
     logError('reports.send', err, c);
     return c.json({ error: 'Failed to process feedback report request' }, 500);

@@ -5,6 +5,7 @@ import {
   buildStripeTipUrl,
   buildScorecardReportUrl,
   buildCandidateHistoryLoginUrl,
+  buildInterviewerGradeUrl,
 } from '../../lib/constants';
 
 describe('Centralized URL & Attribution Constants', () => {
@@ -44,6 +45,12 @@ describe('Centralized URL & Attribution Constants', () => {
       expect(url.origin + url.pathname).toBe(customBase);
       expect(url.searchParams.get('utm_source')).toBe('mocksignal');
     });
+  });
+
+  it('constructs the grading URL for interviewer emails with its own campaign', () => {
+    expect(buildInterviewerGradeUrl('https://mocksignal.dev')).toBe(
+      'https://mocksignal.dev/grade?utm_source=mocksignal&utm_medium=email&utm_campaign=interviewer_onboarding&utm_content=start_grading_cta'
+    );
   });
 
   describe('buildScorecardReportUrl', () => {

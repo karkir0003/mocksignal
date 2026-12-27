@@ -400,6 +400,8 @@ describe('POST /api/v1/reports', () => {
 
     expect(sentPayload.to).toEqual(['alex+1@example.com']);
     expect(sentPayload.subject).not.toMatch(/[\r\n]/);
+    // Tips support MockSignal, not the interviewer
+    expect(sentPayload.html).not.toContain('care put into each evaluation');
     expect(sentPayload.html).not.toContain('<script>');
     expect(sentPayload.html).not.toContain('<img src=x');
     expect(sentPayload.html).toContain('&lt;img src=x onerror=&quot;alert(1)&quot;&gt;Alex');
