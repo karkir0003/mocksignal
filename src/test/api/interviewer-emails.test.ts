@@ -95,7 +95,7 @@ describe('Interviewer emails', () => {
         SUPABASE_ANON_KEY: 'test-anon-key',
         VITE_APP_URL: 'https://mocksignal.dev',
         RESEND_API_KEY: 'test-key',
-        VITE_SUPPORT_EMAIL: SUPPORT,
+        SUPPORT_EMAIL: SUPPORT,
         ...env,
       }
     );
@@ -132,7 +132,7 @@ describe('Interviewer emails', () => {
     'does not invite replies to the %s email without a support address',
     async (status) => {
       const { emails } = stubServices({ contact: Response.json(contact(status, { name: null })) });
-      await approve({ VITE_SUPPORT_EMAIL: undefined });
+      await approve({ SUPPORT_EMAIL: undefined });
       expect(emails[0]).not.toHaveProperty('reply_to');
       expect(emails[0].html).not.toMatch(/reply/i);
       expect(emails[0].html).toContain('Hi,');

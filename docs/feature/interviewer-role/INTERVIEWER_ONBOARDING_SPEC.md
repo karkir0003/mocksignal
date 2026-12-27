@@ -321,7 +321,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 
 * **When:** The Worker sends one after a decision, a direct promotion, or a demotion, and only if the function returned `changed: true`. A repeated click sends nothing. Both `PATCH` endpoints share one helper.
 * **If it fails:** The decision stands. The Worker records `failed`, and Mission Control shows **Resend email**. It shows only for `failed`, so backfilled records (`none`) can never be emailed by accident. There is no queue or scheduled job.
-* **Sender:** `RESEND_FROM_EMAIL`, with `Reply-To` set to `VITE_SUPPORT_EMAIL`. Neither address is written in code.
+* **Sender:** `RESEND_FROM_EMAIL`, with `Reply-To` set to `SUPPORT_EMAIL`. Neither address is written in code.
 * **No support address set:** The emails still go out, without inviting a reply.
 * **Simulated** when `RESEND_API_KEY` is unset, as reports are today. Nothing is recorded.
 * **Applicant and admin text** (such as the denial reason) is escaped with `escapeHtml`.
@@ -363,7 +363,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 | `denied` / `revoked` | A subtle notice with a support email link |
 
 * **Modal:** Three required questions, listed below.
-* **Support link:** A persistent footer link to `VITE_SUPPORT_EMAIL`.
+* **Support link:** A persistent footer link to `SUPPORT_EMAIL`.
 * **Analytics:** `interviewer_banner_clicked`, `interviewer_application_submitted`, and `interviewer_application_reviewed` (`decision`). Never send names, emails, answers, or reasons.
 
 #### Modal Questions

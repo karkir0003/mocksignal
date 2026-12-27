@@ -100,7 +100,7 @@ export async function sendInterviewerEmail(
       contact &&
       buildInterviewerEmail(contact, {
         gradeUrl: buildInterviewerGradeUrl(getAppOrigin(c.env, c.req.url)),
-        supportEmail: c.env.VITE_SUPPORT_EMAIL?.trim() || undefined,
+        supportEmail: c.env.SUPPORT_EMAIL?.trim() || undefined,
       });
     if (email) {
       const res = await wrapTime(c, 'resend_send', sendEmail(c.env, apiKey, email), 'Resend email API');

@@ -14,7 +14,7 @@ export interface WorkerApiEnv {
   RESEND_API_KEY?: string;
   RESEND_FROM_EMAIL?: string;
   /** Where replies to interviewer emails go. */
-  VITE_SUPPORT_EMAIL?: string;
+  SUPPORT_EMAIL?: string;
 }
 
 export interface SupabaseEnvConfig {
