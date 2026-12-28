@@ -35,13 +35,14 @@ That's it! Local services will be ready at:
 
 ## 🔑 Pre-Seeded Local Accounts
 
-When running locally, you don't need real credentials or email delivery. The `/login` page includes a **Local Dev Quick-Login** card with **1-click sign-in buttons** for all three roles:
+When running locally, you don't need real credentials or email delivery. The `/login` page includes a **Local Dev Quick-Login** card with **1-click sign-in buttons** for each account:
 
 | Role | Email | Password | Capabilities & Pre-Loaded State |
 | :--- | :--- | :--- | :--- |
 | 👑 **Admin** | `admin@mocksignal.local` | `password123` | Full access: Grade Interview, Question Bank, Rubrics Calibration (`/grade`, `/questions`, `/rubrics`) |
 | 📝 **Interviewer** | `interviewer@mocksignal.local` | `password123` | Grade Interview with bank or custom questions; sees only sessions they graded (2 pre-seeded) and feedback they received (1 pre-seeded) |
 | 🎓 **Candidate** | `candidate@mocksignal.local` | `password123` | **Pre-seeded with 2 graded interview evaluations** (Splitwise & LRU Cache) and historical score charts (`/history`) |
+| 🙋 **Interviewer Applicant** | `applicant@mocksignal.local` | `password123` | A candidate with a pending interviewer application, ready to approve or deny under **Users → Pending** |
 
 > [!NOTE]
 > All local mutations are contained strictly inside your Docker database. Nothing touches production. To reset your local database back to the pristine baseline and snapshot at any time, run:

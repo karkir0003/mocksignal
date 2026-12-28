@@ -311,7 +311,7 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 | Endpoint | Who | What it does | Errors |
 | :--- | :--- | :--- | :--- |
 | `POST /interviewers` | Candidate | Submit an application (`201`) | `400` invalid, `403` not a verified candidate, `409` already applied |
-| `GET /interviewers/me` | Signed in | Own `status` only, or `null` if there is no record. Works for any role | |
+| `GET /interviewers/me` | Signed in | Own `status` only, or `null` if there is no record, and `support_email`. Works for any role | |
 | `GET /interview-types` *(exists)* | Signed in | Active interview types. Open to candidates, so the form can list them | |
 | `GET /users?filter=&search=&limit=&offset=` | Admin | User list with `has_more`, plus the pending count | `400`, `403` |
 | `PATCH /interviewers/:userId` | Admin | Approve or deny: `{ decision, reason }` | `400`, `403`, `404` no application, `409` nothing to deny |
@@ -354,18 +354,18 @@ where (p.role = 'interviewer' and i.status is distinct from 'approved')
 
 ### 5.7 Candidate Intake (Banner & Modal)
 
-* **Where:** The banner and modal live on `/history`. A small link on the scorecard page (`/r/:token`) leads there, through login if needed, because scorecards are public.
+* **Where:** The banner and modal live on `/history` and at the top of the scorecard page (`/r/:token`). Scorecards are public, so signed-out visitors see the sign-in banner there instead, and it leads to `/history`. A scorecard does not show closed applications.
 * **What shows** (only to candidates, and only once their role and record have loaded, so it never flashes for interviewers or admins):
 
 | Record | What the candidate sees |
 | :--- | :--- |
-| *(none)* | *"Want to run mock interviews on MockSignal? Apply in 30 seconds."* Opens the modal |
+| *(none)* | *"Want to run mock interviews on MockSignal? Apply in 30 seconds."* On a scorecard: *"Give someone else feedback this useful. Run mock interviews on MockSignal. Apply in 30 seconds."* Opens the modal |
 | `pending` | *"Interviewer application under review"* |
 | `denied` / `revoked` | A subtle notice with a support email link |
 
 * **Modal:** Three required questions, listed below.
-* **Support link:** A persistent footer link to `SUPPORT_EMAIL`.
-* **Analytics:** `interviewer_banner_clicked`, `interviewer_application_submitted`, and `interviewer_application_reviewed` (`decision`). Never send names, emails, answers, or reasons.
+* **Support link:** A small link to `SUPPORT_EMAIL` below the banner, whatever the status. The page gets the address from `GET /interviewers/me`.
+* **Analytics:** `interviewer_banner_clicked`, `interviewer_application_submitted` (each with `intake_source`: `history` or `scorecard`), and `interviewer_application_reviewed` (`decision`). Never send names, emails, answers, or reasons.
 
 #### Modal Questions
 

@@ -114,6 +114,7 @@ console.log('🔑 PRE-SEEDED TEST ACCOUNTS (Password: password123)');
 console.log('  👑 Admin:       admin@mocksignal.local');
 console.log('  📝 Interviewer: interviewer@mocksignal.local');
 console.log('  🎓 Candidate:   candidate@mocksignal.local (Pre-seeded with mock reviews)');
+console.log('  🙋 Interviewer Applicant: applicant@mocksignal.local (Application pending)');
 console.log('======================================================');
 console.log('\n👉 Next steps:');
 console.log('1. Run `yarn dev` to start your web app pointing at this local clone.');

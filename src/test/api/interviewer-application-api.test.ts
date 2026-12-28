@@ -50,7 +50,7 @@ describe('Applying to become an interviewer', () => {
     return db;
   }
 
-  async function call(path: string, body?: unknown, signedIn = true) {
+  async function call(path: string, body?: unknown, signedIn = true, env = {}) {
     const token = await jwks.signBearerToken({ email: 'caller@mocksignal.dev' });
     const res = await apiApp.request(
       path,
@@ -59,7 +59,7 @@ describe('Applying to become an interviewer', () => {
         headers: signedIn ? { Authorization: token } : {},
         body: body === undefined || typeof body === 'string' ? body : JSON.stringify(body),
       },
-      { SUPABASE_URL: jwks.supabaseUrl, SUPABASE_ANON_KEY: 'test-anon-key' }
+      { SUPABASE_URL: jwks.supabaseUrl, SUPABASE_ANON_KEY: 'test-anon-key', ...env }
     );
     return { res, token };
   }
@@ -134,7 +134,7 @@ describe('Applying to become an interviewer', () => {
       const { res } = await call(ME);
       expect(res.status).toBe(200);
       expect(res.headers.get('Cache-Control')).toBe('private, no-store');
-      expect(await res.json()).toEqual({ interviewer: { status: 'denied' } });
+      expect(await res.json()).toEqual({ interviewer: { status: 'denied' }, support_email: null });
       // Admins can read every record, so the query must ask for the caller's
       const params = new URL(db.mock.calls[0][0]).searchParams;
       expect(params.get('user_id')).toBe('eq.caller-1');
@@ -143,7 +143,11 @@ describe('Applying to become an interviewer', () => {
 
     it('returns null when there is no record', async () => {
       stubSupabase(Response.json([]));
-      expect(await (await call(ME)).res.json()).toEqual({ interviewer: null });
+      const { res } = await call(ME, undefined, true, { SUPPORT_EMAIL: 'support@mocksignal.dev' });
+      expect(await res.json()).toEqual({
+        interviewer: null,
+        support_email: 'support@mocksignal.dev',
+      });
     });
 
     it('hides database errors', async () => {

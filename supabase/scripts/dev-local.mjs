@@ -114,6 +114,7 @@ console.log('🔑 PRE-SEEDED TEST ACCOUNTS (Password: password123)');
 console.log('  👑 Admin:       admin@mocksignal.local');
 console.log('  📝 Interviewer: interviewer@mocksignal.local');
 console.log('  🎓 Candidate:   candidate@mocksignal.local (Pre-seeded with mock reviews)');
+console.log('  🙋 Interviewer Applicant: applicant@mocksignal.local (Application pending)');
 console.log('======================================================\n');
 console.log('Starting Vite development server...\n');
 

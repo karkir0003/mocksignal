@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { wrapTime } from 'hono/timing';
 import { EXPERIENCE_LABELS, SENIORITY_LABELS } from '../../../src/lib/interviewerLabels';
 import { requireAuth, type WorkerHonoEnv } from '../_shared/auth';
-import { getSupabaseConfig } from '../_shared/env';
+import { getSupabaseConfig, getSupportEmail } from '../_shared/env';
 import { sendInterviewerEmail } from '../_shared/interviewerEmails';
 import { logError } from '../_shared/log';
 import {
@@ -121,8 +121,8 @@ interviewersRoutes.post('/', async (c) => {
 
 /**
  * GET /api/v1/interviewers/me
- * Returns the caller's status, or null if they have no record. It leaves out the review reason,
- * because someone who lost access is not told the reason.
+ * Returns the caller's status, or null if they have no record, and the address for questions.
+ * It leaves out the review reason, because someone who lost access is not told the reason.
  */
 interviewersRoutes.get('/me', async (c) => {
   const { token, profile } = c.get('auth');
@@ -144,7 +144,10 @@ interviewersRoutes.get('/me', async (c) => {
     }
 
     c.header('Cache-Control', 'private, no-store');
-    return c.json({ interviewer: res.data[0] ?? null });
+    return c.json({
+      interviewer: res.data[0] ?? null,
+      support_email: getSupportEmail(c.env) ?? null,
+    });
   } catch (err) {
     logError('interviewers.me', err, c);
     return c.json({ error: 'Failed to load interviewer status' }, 500);

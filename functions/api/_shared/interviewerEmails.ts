@@ -3,7 +3,7 @@ import { wrapTime } from 'hono/timing';
 import { buildInterviewerGradeUrl } from '../../../src/lib/constants';
 import type { WorkerHonoEnv } from './auth';
 import { sendEmail, type Email } from './email';
-import { getAppOrigin, type SupabaseEnvConfig } from './env';
+import { getAppOrigin, getSupportEmail, type SupabaseEnvConfig } from './env';
 import { logError } from './log';
 import {
   getInterviewerContact,
@@ -100,7 +100,7 @@ export async function sendInterviewerEmail(
       contact &&
       buildInterviewerEmail(contact, {
         gradeUrl: buildInterviewerGradeUrl(getAppOrigin(c.env, c.req.url)),
-        supportEmail: c.env.SUPPORT_EMAIL?.trim() || undefined,
+        supportEmail: getSupportEmail(c.env),
       });
     if (email) {
       const res = await wrapTime(c, 'resend_send', sendEmail(c.env, apiKey, email), 'Resend email API');

@@ -13,7 +13,7 @@ export interface WorkerApiEnv {
   /** Emails are simulated when this is not set. */
   RESEND_API_KEY?: string;
   RESEND_FROM_EMAIL?: string;
-  /** Where replies to interviewer emails go. */
+  /** Where people can send questions, and where replies to interviewer emails go. */
   SUPPORT_EMAIL?: string;
 }
 
@@ -27,6 +27,11 @@ export interface SupabaseEnvConfig {
  */
 export function getAppOrigin(env: WorkerApiEnv, requestUrl: string): string {
   return env.VITE_APP_URL || env.APP_URL || new URL(requestUrl).origin;
+}
+
+/** The address people can write to, or undefined when it is not set. */
+export function getSupportEmail(env: WorkerApiEnv): string | undefined {
+  return env.SUPPORT_EMAIL?.trim() || undefined;
 }
 
 /**

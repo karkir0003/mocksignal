@@ -132,3 +132,23 @@ export async function fetchApi(
     throw err;
   }
 }
+
+/**
+ * Calls an API endpoint as the signed-in user and returns its JSON.
+ * If it fails, it throws an error with the message from the API.
+ */
+export async function requestJson<T>(
+  route: string,
+  url: string,
+  token: string | undefined,
+  init: RequestInit = {}
+): Promise<T> {
+  if (!token) throw new Error('Please sign in again.');
+  const res = await fetchApi(route, url, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+  });
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(body.error || 'Something went wrong. Please try again.');
+  return body;
+}

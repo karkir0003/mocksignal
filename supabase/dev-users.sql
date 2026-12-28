@@ -10,6 +10,7 @@ DECLARE
   v_admin_id uuid := '00000000-0000-0000-0000-000000000001';
   v_interviewer_id uuid := '00000000-0000-0000-0000-000000000002';
   v_candidate_id uuid := '00000000-0000-0000-0000-000000000003';
+  v_applicant_id uuid := '00000000-0000-0000-0000-000000000004';
   v_eval_lld_id uuid := '00000000-0000-0000-0000-000000000101';
   v_eval_dsa_id uuid := '00000000-0000-0000-0000-000000000102';
   v_eval_received_id uuid := '00000000-0000-0000-0000-000000000103';
@@ -29,7 +30,8 @@ BEGIN
   ) VALUES 
     (v_admin_id, '00000000-0000-0000-0000-000000000000', 'admin@mocksignal.local', v_pw_hash, now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"full_name":"MockSignal Admin"}'::jsonb, 'authenticated', 'authenticated', '', '', '', '', now(), now()),
     (v_interviewer_id, '00000000-0000-0000-0000-000000000000', 'interviewer@mocksignal.local', v_pw_hash, now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"full_name":"MockSignal Interviewer"}'::jsonb, 'authenticated', 'authenticated', '', '', '', '', now(), now()),
-    (v_candidate_id, '00000000-0000-0000-0000-000000000000', 'candidate@mocksignal.local', v_pw_hash, now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"full_name":"Alex Rivera"}'::jsonb, 'authenticated', 'authenticated', '', '', '', '', now(), now())
+    (v_candidate_id, '00000000-0000-0000-0000-000000000000', 'candidate@mocksignal.local', v_pw_hash, now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"full_name":"Alex Rivera"}'::jsonb, 'authenticated', 'authenticated', '', '', '', '', now(), now()),
+    (v_applicant_id, '00000000-0000-0000-0000-000000000000', 'applicant@mocksignal.local', v_pw_hash, now(), '{"provider":"email","providers":["email"]}'::jsonb, '{"full_name":"Sam Patel"}'::jsonb, 'authenticated', 'authenticated', '', '', '', '', now(), now())
   ON CONFLICT (id) DO UPDATE SET
     encrypted_password = EXCLUDED.encrypted_password,
     email = EXCLUDED.email,
@@ -41,21 +43,23 @@ BEGIN
     updated_at = now();
 
   -- 2. Create or update auth.identities for GoTrue password auth
-  DELETE FROM auth.identities WHERE user_id IN (v_admin_id, v_interviewer_id, v_candidate_id);
+  DELETE FROM auth.identities WHERE user_id IN (v_admin_id, v_interviewer_id, v_candidate_id, v_applicant_id);
   
   INSERT INTO auth.identities (
     id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at
   ) VALUES
     (v_admin_id, v_admin_id, jsonb_build_object('sub', v_admin_id::text, 'email', 'admin@mocksignal.local'), 'email', v_admin_id::text, now(), now(), now()),
     (v_interviewer_id, v_interviewer_id, jsonb_build_object('sub', v_interviewer_id::text, 'email', 'interviewer@mocksignal.local'), 'email', v_interviewer_id::text, now(), now(), now()),
-    (v_candidate_id, v_candidate_id, jsonb_build_object('sub', v_candidate_id::text, 'email', 'candidate@mocksignal.local'), 'email', v_candidate_id::text, now(), now(), now());
+    (v_candidate_id, v_candidate_id, jsonb_build_object('sub', v_candidate_id::text, 'email', 'candidate@mocksignal.local'), 'email', v_candidate_id::text, now(), now(), now()),
+    (v_applicant_id, v_applicant_id, jsonb_build_object('sub', v_applicant_id::text, 'email', 'applicant@mocksignal.local'), 'email', v_applicant_id::text, now(), now(), now());
 
   -- 3. Upsert profiles with expected roles
   INSERT INTO public.profiles (id, email, role)
   VALUES
     (v_admin_id, 'admin@mocksignal.local', 'admin'),
     (v_interviewer_id, 'interviewer@mocksignal.local', 'interviewer'),
-    (v_candidate_id, 'candidate@mocksignal.local', 'candidate')
+    (v_candidate_id, 'candidate@mocksignal.local', 'candidate'),
+    (v_applicant_id, 'applicant@mocksignal.local', 'candidate')
   ON CONFLICT (id) DO UPDATE SET
     role = EXCLUDED.role,
     email = EXCLUDED.email;
@@ -64,6 +68,17 @@ BEGIN
   INSERT INTO public.interviewers (user_id, status, source)
   VALUES (v_interviewer_id, 'approved', 'admin_manual')
   ON CONFLICT (user_id) DO UPDATE SET status = EXCLUDED.status;
+
+  -- A candidate whose application is waiting for review
+  INSERT INTO public.interviewers (user_id, status, source, seniority, experience, tracks)
+  VALUES (v_applicant_id, 'pending', 'in_app_banner', 'senior', 'light', ARRAY['dsa', 'lld'])
+  ON CONFLICT (user_id) DO UPDATE SET
+    status = EXCLUDED.status,
+    reviewed_by = NULL,
+    reviewed_at = NULL,
+    review_reason = NULL,
+    notification_status = 'none',
+    notified_at = NULL;
 
   -- 4. Upsert Candidate Record for candidate@mocksignal.local
   INSERT INTO public.candidates (id, email, full_name)

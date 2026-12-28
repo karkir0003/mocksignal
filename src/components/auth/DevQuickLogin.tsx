@@ -1,4 +1,4 @@
-import { ShieldCheck, ClipboardCheck, User } from 'lucide-react';
+import { ShieldCheck, ClipboardCheck, User, UserPlus } from 'lucide-react';
 
 interface DevQuickLoginProps {
   onLogin: (email: string) => void;
@@ -23,6 +23,12 @@ const DEV_ACCOUNTS = [
     email: 'candidate@mocksignal.local',
     icon: User,
     iconColor: 'text-emerald-600',
+  },
+  {
+    role: 'Interviewer Applicant',
+    email: 'applicant@mocksignal.local',
+    icon: UserPlus,
+    iconColor: 'text-amber-600',
   },
 ] as const;
 
@@ -49,7 +55,7 @@ export function DevQuickLogin({ onLogin, isSubmitting = false }: DevQuickLoginPr
       <p className="text-xs text-blue-800/80 mb-3.5">
         1-click instant login using pre-seeded test accounts (<code className="font-mono text-[11px] bg-blue-100/80 px-1 py-0.5 rounded text-blue-900">password123</code>):
       </p>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
         {DEV_ACCOUNTS.map(({ role, email, icon: Icon, iconColor }) => (
           <button
             key={email}
